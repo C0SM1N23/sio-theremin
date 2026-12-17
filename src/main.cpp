@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
+#include <Adafruit_NeoPixel.h>
 #include <FspTimer.h>
 #include <IRQManager.h>
 #include <math.h>
@@ -22,6 +23,10 @@ const int PIN_ENCODER_DT = 9;
 const int PIN_ENCODER_BUTON = 7;
 
 const int ADRESA_LCD = 0x27;
+const int PIN_MATRICE = 6;  // DIN
+const int LATURA = 8;
+const bool RANDURI_IN_ZIGZAG = false;
+const unsigned long PERIOADA_MATRICE_MS = 200;
 
 const float DISTANTA_MIN_CM = 5.0;
 const float DISTANTA_MAX_CM = 50.0;
@@ -97,11 +102,11 @@ struct Senzor {
   volatile uint32_t turaInceput;  // in a cata perioada de 15 ms a venit frontul crescator
   volatile uint32_t durataEcou;   // in tacti de 48 MHz
   volatile bool ecouNou;          // durataEcou e o masurare inca necitita
-  bool mana;
+  volatile bool mana;
   int ratari;
   float citireVeche;
   float citireAnterioara;
-  float distantaNetezita;
+  volatile float distantaNetezita;
 };
 
 Senzor senzorNota = {BIT_TRIG_NOTA, BIT_ECHO_NOTA, RATARI_NOTA, false, 0, 0, 0, false,
@@ -114,11 +119,11 @@ IRQn_Type intrerupereEcouVolum;
 IRQn_Type intrerupereMasurare;
 volatile uint32_t ture = 0;  // cate perioade de 15 ms au trecut
 
-float frecventa = FRECVENTA_MIN_HZ;
+volatile float frecventa = FRECVENTA_MIN_HZ;
 int notaCurenta = 0;
-bool modNote = false;
-int volumMaxim = VOLUM_LA_PORNIRE;  // din encoder, 0 .. 100
-float fractieVolum = 0;             // din senzorul de volum, 0 .. 1 din volumul maxim
+volatile bool modNote = false;
+volatile int volumMaxim = VOLUM_LA_PORNIRE;  // din encoder, 0 .. 100
+volatile float fractieVolum = 0;             // din senzorul de volum, 0 .. 1 din volumul maxim
 
 volatile int schimbariCLK = 0;
 bool butonApasatInainte = false;
@@ -127,6 +132,10 @@ unsigned long ultimaSchimbareButon = 0;
 unsigned long ultimaAfisare = 0;
 
 LiquidCrystal_I2C lcd(ADRESA_LCD, 16, 2);
+Adafruit_NeoPixel matrice(LATURA * LATURA, PIN_MATRICE, NEO_GRB + NEO_KHZ800);
+unsigned long ultimaMatrice = 0;
+int coloanaAfisata = -1;
+int inaltimeAfisata = -1;
 
 void esantionNou(timer_callback_args_t *) {
   // mijlocul semnalului urca incet la pornire, ca difuzorul sa nu pocneasca
@@ -420,6 +429,47 @@ void scrieRand(int rand, const char *text) {
   }
 }
 
+// LED-ul 0 e jos in stanga. Unele module inverseaza sensul pe randurile impare.
+int pozitie(int coloana, int rand) {
+  if (RANDURI_IN_ZIGZAG && rand % 2) coloana = LATURA - 1 - coloana;
+  return rand * LATURA + coloana;
+}
+
+void pornesteMatricea() {
+  matrice.begin();
+  matrice.setBrightness(20);
+  for (int c = 0; c < LATURA; c++) {
+    matrice.setPixelColor(pozitie(c, 0), matrice.ColorHSV(c * 8192));
+  }
+  matrice.show();
+}
+
+void deseneazaMatricea() {
+  if (millis() - ultimaMatrice < PERIOADA_MATRICE_MS) return;
+  // show() blocheaza intreruperile circa 2 ms. Lasam loc pentru ecou si urmatorul TRIG.
+  uint32_t tacti = R_GPT1->GTCNT;
+  if (tacti < 5000 * TACTI_PE_US || tacti > 12000 * TACTI_PE_US) return;
+  ultimaMatrice = millis();
+
+  int coloana = 0;
+  int inaltime = 0;
+  if (senzorNota.mana) {
+    // Cate trei semitonuri pe coloana, incepand cu Do4 (9 semitonuri sub La4).
+    float semitonuri = semitonuriFataDeLa4(frecventa) + 9.0f;
+    coloana = constrain((int)((semitonuri + 0.0001f) / 3), 0, LATURA - 1);
+    inaltime = 1 + lroundf(fractieAcum() * (LATURA - 1));
+  }
+  if (coloana == coloanaAfisata && inaltime == inaltimeAfisata) return;
+  coloanaAfisata = coloana;
+  inaltimeAfisata = inaltime;
+
+  matrice.clear();
+  for (int r = 0; r < inaltime; r++) {
+    matrice.setPixelColor(pozitie(coloana, r), matrice.ColorHSV(coloana * 8192));
+  }
+  matrice.show();
+}
+
 void afiseaza() {
   char rand1[17];
   char rand2[17];
@@ -451,7 +501,10 @@ void afiseaza() {
   Serial.print(" cm | volum ");
   if (senzorVolum.mana) Serial.print(senzorVolum.distantaNetezita, 1);
   else Serial.print("--");
-  Serial.println(" cm");
+  Serial.print(" cm | LED ");
+  Serial.print(coloanaAfisata);
+  Serial.print(",");
+  Serial.println(inaltimeAfisata);
 }
 
 // Intreruperea de la GPT1, la fiecare 15 ms. Masurarea nu mai depinde de loop(), deci LCD-ul
@@ -472,6 +525,7 @@ void laPasMasurare() {
 
 void setup() {
   Serial.begin(115200);
+  pornesteMatricea();
 
   FspTimer::set_timer_is_used(GPT_TIMER, 1);  // GPT1 e al senzorilor, sunetul ia alt timer
   if (!pornesteTimerulSenzorilor()) {
@@ -501,11 +555,15 @@ void setup() {
     Serial.println("Eroare: nu am gasit un timer liber pentru sunet");
   }
   delay(600);
+  matrice.clear();
+  matrice.show();
+  inaltimeAfisata = coloanaAfisata = 0;
 }
 
 void loop() {
   citesteEncoderul();
   citesteButonul();
+  deseneazaMatricea();
 
   if (millis() - ultimaAfisare >= PERIOADA_AFISARE_MS) {
     ultimaAfisare = millis();
