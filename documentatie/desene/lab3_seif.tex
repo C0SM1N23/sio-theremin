@@ -1,0 +1,12 @@
+\begin{tikzpicture}[node distance=10mm and 22mm]
+  \node[initial] (i) {};
+  \node[stare, right=8mm of i] (s0) {Așteaptă\\primul număr};
+  \node[stare, right=of s0] (s1) {Așteaptă\\al doilea};
+  \node[stare, right=of s1] (s2) {Așteaptă\\al treilea};
+  \draw[flux] (i) -- (s0);
+  \draw[flux] (s0) -- node[garda, above, align=center] {apăsare\\{[volum = 35]}} (s1);
+  \draw[flux] (s1) -- node[garda, above, align=center] {apăsare\\{[volum = 70]}} (s2);
+  \draw[flux] (s1.south) -- ++(0,-6mm) -| node[garda, pos=0.25, below] {apăsare [alt număr]} ($(s0.south)+(3mm,0)$);
+  \draw[flux] (s2.south) -- ++(0,-12mm) -| node[garda, pos=0.25, below] {apăsare [alt număr]} ($(s0.south)-(3mm,0)$);
+  \draw[flux] (s2.north) -- ++(0,7mm) -| node[garda, pos=0.25, above] {apăsare [volum = 15] / scrie „Seiful s-a deschis!”} (s0.north);
+\end{tikzpicture}

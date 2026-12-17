@@ -1,0 +1,17 @@
+\begin{tikzpicture}[x=0.62cm,y=0.75cm, semithick, font=\footnotesize]
+  \begin{scope}
+    \node at (4,2.3) {rotit într-un sens};
+    \node[left] at (0,1.3) {CLK}; \node[left] at (0,0.3) {DT};
+    \draw (0,1) -- (1,1) -- (1,1.6) -- (3,1.6) -- (3,1) -- (5,1) -- (5,1.6) -- (7,1.6) -- (7,1) -- (8,1);
+    \draw (0,0) -- (2,0) -- (2,0.6) -- (4,0.6) -- (4,0) -- (6,0) -- (6,0.6) -- (8,0.6);
+    \foreach \x in {1,3,5,7} \draw[dashed,titlu,thin] (\x,-0.2) -- (\x,1.9);
+    \node at (4,-0.6) {imediat după ce se schimbă CLK, DT e diferit};
+  \end{scope}
+  \begin{scope}[xshift=7.4cm]
+    \node at (4,2.3) {rotit în celălalt sens};
+    \draw (0,1) -- (1,1) -- (1,1.6) -- (3,1.6) -- (3,1) -- (5,1) -- (5,1.6) -- (7,1.6) -- (7,1) -- (8,1);
+    \draw (0,0.6) -- (2,0.6) -- (2,0) -- (4,0) -- (4,0.6) -- (6,0.6) -- (6,0) -- (8,0);
+    \foreach \x in {1,3,5,7} \draw[dashed,titlu,thin] (\x,-0.2) -- (\x,1.9);
+    \node at (4,-0.6) {imediat după ce se schimbă CLK, DT e la fel};
+  \end{scope}
+\end{tikzpicture}

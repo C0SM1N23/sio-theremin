@@ -1,0 +1,10 @@
+\begin{circuitikz}[font=\footnotesize, line width=0.5pt]
+  \draw[placascheme] (5.0,0) rectangle (8.0,3.8);
+  \draw[modul] (0,0.4) rectangle (2.4,3.4);
+  \node at (1.2,3.1) {Encoder KY-040};
+  \foreach \y/\a/\b in {2.4/CLK/D8, 1.8/DT/D9, 1.2/SW/D7} {
+    \draw (2.4,\y) node[left]{\a} -- (5.0,\y) node[right]{\b};}
+  \draw (0,2.4) node[right]{+} -- (-0.7,2.4) node[vcc]{5 V};
+  \draw (0,1.2) node[right]{GND} -- (-0.7,1.2) node[ground]{};
+  \node[align=center] at (6.8,1.9) {\textbf{Arduino}\\UNO R4};
+\end{circuitikz}

@@ -1,0 +1,15 @@
+\begin{tikzpicture}[x=6.2mm, y=8.5mm, font=\footnotesize]
+  \foreach \c in {0,...,15} {
+    \node[gri, font=\scriptsize] at (\c+0.5,2.35) {\c};
+    \foreach \r in {0,1} \draw[fill=green!8, draw=green!35!black] (\c+0.06,1-\r+0.08) rectangle (\c+0.94,2-\r-0.08);
+  }
+  \node[gri, font=\scriptsize, anchor=east] at (-0.1,1.5) {rândul 0};
+  \node[gri, font=\scriptsize, anchor=east] at (-0.1,0.5) {rândul 1};
+  \foreach \t [count=\i from 6] in {A,n,a} \node[font=\ttfamily\bfseries] at (\i+0.5,1.5) {\t};
+  \foreach \t [count=\i from 0] in {A,p,a,s,a,r,i,:,{},3} \node[font=\ttfamily\bfseries] at (\i+0.5,0.5) {\t};
+  \draw[titlu, thick] (6.03,1.05) rectangle (6.97,1.95);
+  \draw[titlu, thick] (0.03,0.05) rectangle (0.97,0.95);
+  \draw[titlu, -{Stealth[length=2mm]}] (6.5,3.15) node[above, font=\ttfamily\footnotesize] {lcd.setCursor(6, 0)} -- (6.5,2.6);
+  \draw[titlu, -{Stealth[length=2mm]}] (-1.2,-0.55) node[left, font=\ttfamily\footnotesize] {lcd.setCursor(0, 1)} -- (0.2,0.2);
+  \node[gri, font=\scriptsize] at (8,2.75) {coloana};
+\end{tikzpicture}

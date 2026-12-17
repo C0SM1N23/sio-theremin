@@ -1,0 +1,17 @@
+\begin{tikzpicture}[font=\footnotesize, x=1cm, y=1cm]
+  \foreach \x/\n/\t in {0/loop/\cod{loop()}, 3.2/gpt/Timerul GPT1, 6.4/mas/\cod{laMasurare()}, 9.6/sen/Senzorul, 12.8/eco/\cod{laEcou()}} {
+    \node[obiect, minimum width=2.6cm] (\n) at (\x,0) {\t};
+    \draw[linievieata] (\x,-0.4) -- (\x,-8.7);
+  }
+  \draw[mesaj] (3.2,-1.0) -- node[above] {a trecut prin 0 (la 30\,ms)} (6.4,-1.0);
+  \draw[mesaj] (6.4,-1.7) -- node[above] {impuls pe Trig, 10\,µs} (9.6,-1.7);
+  \draw[mesaj] (9.6,-2.7) -- node[above, pos=0.3] {Echo urcă} (3.2,-2.7);
+  \node[nota, anchor=north west] at (3.3,-2.85) {notează singur momentul în GTCCRB};
+  \draw[mesaj] (3.2,-3.6) -- node[above, pos=0.75] {întrerupere} (12.8,-3.6);
+  \node[nota, anchor=north east] at (12.7,-3.75) {\cod{inceputEcou = moment}};
+  \draw[mesaj] (9.6,-5.0) -- node[above, pos=0.3] {Echo coboară} (3.2,-5.0);
+  \draw[mesaj] (3.2,-5.9) -- node[above, pos=0.75] {întrerupere} (12.8,-5.9);
+  \node[nota, anchor=north east] at (12.7,-6.05) {\cod{durataEcou = moment - inceputEcou}\\\cod{ecouNou = true}};
+  \draw[raspuns] (12.8,-7.5) -- node[above, pos=0.15] {\cod{ecouNou} e \cod{true}} (0,-7.5);
+  \node[nota, anchor=north west] at (0.1,-7.65) {calculează centimetrii\\și îi scrie în Serial Monitor};
+\end{tikzpicture}

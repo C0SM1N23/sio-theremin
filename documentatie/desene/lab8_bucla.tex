@@ -1,0 +1,16 @@
+\begin{tikzpicture}[node distance=5mm]
+  \node[initial] (s) {};
+  \node[decizie, below=of s] (d1) {};
+  \node[actiune, below=8mm of d1] (a) {Netezește distanța};
+  \node[actiune, below=of a] (b) {Calculează frecvența și \cod{pas}};
+  \node[actiune, below=of b] (c) {Pornește sunetul și ține minte\\când a fost văzută mâna};
+  \node[decizie, below=8mm of c] (d2) {};
+  \node[actiune, below=8mm of d2] (e) {Liniște};
+  \draw[flux] (s) -- (d1);
+  \draw[flux] (d1) -- node[garda, right] {[ecou nou, sub 50\,cm]} (a);
+  \draw[flux] (a) -- (b); \draw[flux] (b) -- (c); \draw[flux] (c) -- (d2);
+  \draw[flux] (d1.east) -- node[garda, above] {[altfel]} ++(30mm,0) |- (d2.east);
+  \draw[flux] (d2) -- node[garda, right] {[fără mână de 200\,ms]} (e);
+  \draw[flux] (d2.west) -- node[garda, above] {[altfel]} ++(-30mm,0) |- (d1.west);
+  \draw[semithick] (e.west) -| ($(d2.west)+(-30mm,0)$);
+\end{tikzpicture}

@@ -1,0 +1,37 @@
+\begin{tikzpicture}[font=\footnotesize, x=1cm, y=1cm]
+  % lantul de LED-uri
+  \node[draw, fill=fundal, minimum width=1.4cm, minimum height=0.8cm] (a) at (0,0) {D6};
+  \foreach \i/\x in {0/2.3, 1/4.3, 2/6.3} {
+    \node[draw, rounded corners=2pt, minimum width=1.3cm, minimum height=0.8cm] (l\i) at (\x,0) {LED \i};
+  }
+  \node (pp) at (8.1,0) {\dots};
+  \node[draw, rounded corners=2pt, minimum width=1.3cm, minimum height=0.8cm] (l63) at (9.6,0) {LED 63};
+  \draw[sag] (a) -- (l0); \draw[sag] (l0) -- (l1); \draw[sag] (l1) -- (l2); \draw[sag] (l2) -- (pp); \draw[sag] (pp) -- (l63);
+  \foreach \t/\x in {64/1.15, 63/3.3, 62/5.3} \node[above, font=\scriptsize] at (\x,0.4) {\t\,×\,24 biți};
+  \node[below, align=center, font=\scriptsize, gri] at (2.3,-0.45) {își păstrează primii 24 de biți\\și îi trimite pe ceilalți mai departe};
+  % un LED: 24 de biti
+  \begin{scope}[yshift=-2.4cm, xshift=1.2cm]
+    \node[anchor=east] at (-0.1,0.25) {24 de biți:};
+    \foreach \i in {0,...,7} {
+      \draw[fill=green!35] (\i*0.3,0) rectangle +(0.3,0.5);
+      \draw[fill=red!35] (2.4+\i*0.3,0) rectangle +(0.3,0.5);
+      \draw[fill=blue!30] (4.8+\i*0.3,0) rectangle +(0.3,0.5);
+    }
+    \node[below, font=\scriptsize] at (1.2,0) {verde};
+    \node[below, font=\scriptsize] at (3.6,0) {roșu};
+    \node[below, font=\scriptsize] at (6.0,0) {albastru};
+  \end{scope}
+  % un bit: 0 sau 1
+  \begin{scope}[yshift=-4.6cm, xshift=0.2cm, x=1.25cm]
+    \node[anchor=east] at (-0.1,0.3) {bitul 0};
+    \draw[thick] (0,0) -- (0,0.6) -- (0.32,0.6) -- (0.32,0) -- (1,0);
+    \node[above, font=\scriptsize] at (0.16,0.6) {≈ 0,4\,µs};
+    \begin{scope}[xshift=3.4cm]
+      \node[anchor=east] at (-0.1,0.3) {bitul 1};
+      \draw[thick] (0,0) -- (0,0.6) -- (0.64,0.6) -- (0.64,0) -- (1,0);
+      \node[above, font=\scriptsize] at (0.32,0.6) {≈ 0,8\,µs};
+    \end{scope}
+    \draw[gri, {Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}] (0,-0.25) -- node[below, font=\scriptsize] {1,25\,µs} (1,-0.25);
+    \node[anchor=west, align=left, font=\scriptsize] at (6.0,0.3) {după ultimul bit, o pauză\\de 300\,µs: atunci LED-urile\\își schimbă culoarea};
+  \end{scope}
+\end{tikzpicture}

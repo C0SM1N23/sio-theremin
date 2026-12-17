@@ -1,0 +1,13 @@
+\begin{tikzpicture}[node distance=5mm]
+  \node[initial] (s) {};
+  \node[actiune, below=of s] (a) {Citește butonul};
+  \node[actiune, below=of a] (b) {Aprinde sau stinge LED-ul};
+  \node[decizie, below=6mm of b] (d) {};
+  \node[actiune, right=36mm of d] (c) {Crește contorul\\și îl scrie în Serial Monitor};
+  \node[actiune, below=8mm of d] (m) {Ține minte starea butonului\\pentru data viitoare};
+  \draw[flux] (s) -- (a); \draw[flux] (a) -- (b); \draw[flux] (b) -- (d);
+  \draw[flux] (d) -- node[garda, above] {[apăsat acum, liber înainte]} (c);
+  \draw[flux] (c) |- (m);
+  \draw[flux] (d) -- node[garda, right] {[altfel]} (m);
+  \draw[flux] (m.west) -- ++(-12mm,0) |- (a.west);
+\end{tikzpicture}

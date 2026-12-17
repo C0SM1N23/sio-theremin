@@ -1,4 +1,4 @@
-name: Build Firmware & LaTeX Docs
+name: PlatformIO
 
 on:
   push:
@@ -30,18 +30,3 @@ jobs:
         run: |
           pip install -U platformio
           pio run
-
-  build-docs:
-    name: Compile LaTeX Documents
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Compile LaTeX guides
-        uses: xu-cheng/latex-action@v3
-        with:
-          root_file: |
-            docs/lab_guide/indrumar_laborator.tex
-          # Uncomment these once you create the .tex files:
-          # docs/proposal/propunere_proiect.tex
-          # docs/final_report/documentatie_finala.tex

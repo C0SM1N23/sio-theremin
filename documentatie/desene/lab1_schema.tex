@@ -1,0 +1,16 @@
+\begin{circuitikz}[font=\footnotesize, line width=0.5pt]
+  \draw[placascheme] (0,0) rectangle (5.4,5.0);
+  \node[align=center] at (1.05,2.5) {\textbf{Arduino}\\UNO R4};
+  % LED-ul L, legat pe placa la D13
+  \draw[gri, dashed, rounded corners=2pt] (2.4,3.25) rectangle (4.75,4.8);
+  \node[gri, font=\scriptsize, anchor=north west] at (2.45,4.78) {LED-ul L};
+  \draw[gri] (5.4,4.0) -- (4.55,4.0) to[leD*, color=gri] (2.95,4.0) -- (2.95,3.75) node[ground, gri, scale=0.7]{};
+  \node[below left, inner sep=1.5pt] at (5.4,4.0) {D13};
+  % rezistorul intern, pornit de INPUT_PULLUP
+  \draw[gri, dashed] (3.6,1.0) to[R, color=gri] (3.6,2.35);
+  \draw[gri] (3.6,2.35) node[vcc, gri, scale=0.7]{};
+  \node[gri, font=\scriptsize, anchor=east] at (3.45,2.5) {5\,V};
+  \draw[gri, dashed] (3.6,1.0) -- (5.4,1.0);
+  \node[above left, inner sep=1.5pt] at (5.4,1.0) {D7};
+  \draw (5.4,1.0) -- (6.6,1.0) to[push button, l=butonul encoderului (SW)] (8.6,1.0) -- (9.8,1.0) -- (9.8,0.5) node[ground]{};
+\end{circuitikz}

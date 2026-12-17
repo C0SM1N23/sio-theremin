@@ -1,0 +1,13 @@
+\begin{tikzpicture}[x=1cm, y=1.3mm, font=\footnotesize]
+  \fill[yellow!12, draw=gri] (0,5) rectangle (1.6,52);
+  \fill[gray!70] (-0.3,0) rectangle (1.9,3);
+  \node[white, font=\scriptsize] at (0.8,1.5) {senzorul};
+  \foreach \d/\n in {50/Do, 46.2/Re, 42.5/?, 40.6/?, 36.9/?, 33.1/?, 29.4/?, 27.5/?} {
+    \draw[thick] (0,\d) -- (0.7,\d);
+    \node[anchor=west, inner sep=1pt] at (0.75,\d) {\n};
+  }
+  \node[anchor=east, gri] at (-0.1,50) {50\,cm};
+  \node[anchor=east, gri] at (-0.1,46.2) {46,2\,cm};
+  \node[gri, align=left, anchor=west] at (1.75,16) {mai jos urmează\\a doua octavă,\\până la 5\,cm};
+  \draw[gri, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (4.4,3) -- node[right, align=left] {distanța\\până la mână} (4.4,50);
+\end{tikzpicture}

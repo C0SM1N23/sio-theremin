@@ -1,0 +1,8 @@
+\begin{tikzpicture}[x=6mm, y=6mm, font=\scriptsize]
+  \foreach \r in {0,...,7} \foreach \c in {0,...,7} \draw[gray!40, fill=gray!8] (\c+0.08,\r+0.08) rectangle (\c+0.92,\r+0.92);
+  \foreach \r in {0,...,4} \draw[fill=green!55!black!70, draw=green!40!black] (5.08,\r+0.08) rectangle (5.92,\r+0.92);
+  \draw[gri, -{Stealth[length=2mm]}] (0,-0.6) -- node[below] {nota: de la Do4 la Do6, 3 semitonuri pe coloană} (8,-0.6);
+  \draw[gri, -{Stealth[length=2mm]}] (8.6,0) -- node[right, align=left] {cât de tare\\se aude} (8.6,8);
+  \node[anchor=west, align=left] at (10.8,5.5) {mâna stângă alege coloana,\\mâna dreaptă și encoderul\\aleg înălțimea};
+  \node[anchor=west, align=left, gri] at (10.8,2.2) {fără mână, matricea e stinsă};
+\end{tikzpicture}

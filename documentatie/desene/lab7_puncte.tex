@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\begin{axis}[width=12cm, height=5.4cm, axis lines=left, axis line style={gri,-}, tick style={gri},
+  /pgf/number format/1000 sep={}, xmin=0, xmax=16.5, ymin=1100, ymax=3000, xtick={0,4,8,12,16}, ytick={1248,2048,2848},
+  xlabel={punctul (unul la fiecare 1/48\,000 dintr-o secundă)}, ylabel={valoarea scrisă în DADR0},
+  label style={font=\footnotesize}, tick label style={font=\footnotesize}, clip=false]
+  \addplot[gri!60, domain=0:16, samples=100, smooth] {2048+800*sin(deg(2*pi*x/16))};
+  \addplot[titlu, thick, const plot, mark=*, mark size=1.4pt] coordinates {
+    (0,2048) (1,2354) (2,2614) (3,2787) (4,2848) (5,2787) (6,2614) (7,2354) (8,2048)
+    (9,1742) (10,1482) (11,1309) (12,1248) (13,1309) (14,1482) (15,1742) (16,2048)};
+  \draw[gri, dashed] (axis cs:0,2048) -- (axis cs:16,2048);
+  \node[font=\scriptsize, anchor=west] at (axis cs:16.2,2048) {mijlocul};
+  \draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}] (axis cs:4.6,2048) -- node[right, font=\scriptsize] {\cod{AMPLITUDINE}} (axis cs:4.6,2848);
+\end{axis}
+\end{tikzpicture}

@@ -27,14 +27,12 @@ PINOUT.md
 *.synctex.gz
 *.fdb_latexmk
 *.fls
-
-# LaTeX build artifacts
-*.aux
 *.bbl
 *.blg
-*.fdb_latexmk
-*.fls
-*.log
-*.out
-*.toc
-*.synctex.gz
+*.xdv
+
+# Configurări și teste locale
+/local.ini
+/src/teste/
+/test/
+*.docx

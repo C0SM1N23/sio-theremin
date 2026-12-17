@@ -1,0 +1,11 @@
+\begin{circuitikz}[font=\footnotesize, line width=0.5pt]
+  \draw[placascheme] (0,0) rectangle (3.4,4.4);
+  \node[align=center] at (1.5,2.2) {\textbf{Arduino}\\UNO R4};
+  \draw[modul] (6.6,2.2) rectangle (9.2,4.2);
+  \node at (7.9,3.95) {LCD 1602 I2C};
+  \foreach \y/\a/\b in {3.4/SDA/A4, 2.8/SCL/A5} {
+    \draw (3.4,\y) node[left]{\b} -- (6.6,\y) node[right]{\a};}
+  \draw (9.2,3.4) node[left]{VCC} -- (9.9,3.4) node[vcc]{5 V};
+  \draw (9.2,2.8) node[left]{GND} -- (9.9,2.8) node[ground]{};
+  \draw (3.4,0.8) node[left]{D7} -- (4.6,0.8) to[push button, l=SW] (6.4,0.8) -- (7.4,0.8) -- (7.4,0.3) node[ground]{};
+\end{circuitikz}

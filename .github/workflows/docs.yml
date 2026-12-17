@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - "docs/**"
+      - "documentatie/**"
       - ".github/workflows/docs.yml"
   pull_request:
     branches: [main]
     paths:
-      - "docs/**"
+      - "documentatie/**"
       - ".github/workflows/docs.yml"
 
 jobs:
@@ -22,14 +22,12 @@ jobs:
       - name: Compile LaTeX guides
         uses: xu-cheng/latex-action@v3
         with:
-          root_file: |
-            docs/lab_guide/indrumar_laborator.tex
-          # Uncomment once created:
-          # docs/proposal/propunere_proiect.tex
-          # docs/final_report/documentatie_finala.tex
+          working_directory: documentatie
+          root_file: documentatie.tex
+          latexmk_use_xelatex: true
 
-      - name: Upload compiled PDFs
+      - name: Upload compiled PDF
         uses: actions/upload-artifact@v4
         with:
-          name: documentation-pdfs
-          path: docs/**/*.pdf
+          name: documentatie
+          path: documentatie/documentatie.pdf

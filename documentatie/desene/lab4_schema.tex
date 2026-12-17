@@ -1,0 +1,12 @@
+\begin{circuitikz}[font=\footnotesize, line width=0.5pt]
+  \draw[placascheme] (5.0,0) rectangle (8.2,3.5);
+  \draw[modul] (0,0.6) rectangle (2.4,2.9);
+  \node at (1.2,2.6) {HC-SR04};
+  \foreach \y/\a/\b in {2.0/Trig/D4, 1.4/Echo/D2} {
+    \draw (2.4,\y) node[left]{\a} -- (5.0,\y) node[right]{\b};}
+  \draw (0,2.0) node[right]{VCC} -- (-0.7,2.0) node[vcc]{5 V};
+  \draw (0,1.4) node[right]{GND} -- (-0.7,1.4) node[ground]{};
+  \node[align=center] at (6.9,2.2) {\textbf{Arduino}\\UNO R4};
+  \draw[fill=yellow!70] (6.5,0.55) rectangle (7.3,0.95); \node[font=\scriptsize, anchor=west] at (7.35,0.75) {L};
+  \node[font=\scriptsize, gri, align=center] at (6.9,1.25) {LED-ul de pe placă};
+\end{circuitikz}

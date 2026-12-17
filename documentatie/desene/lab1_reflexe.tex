@@ -1,0 +1,12 @@
+\begin{tikzpicture}[node distance=5mm]
+  \node[initial] (s) {};
+  \node[actiune, below=of s] (a) {Așteaptă un timp la întâmplare,\\între 2 și 6 secunde};
+  \node[actiune, below=of a] (b) {Aprinde LED-ul\\și notează \cod{millis()}};
+  \node[actiune, below=of b] (r) {Citește butonul};
+  \node[decizie, below=6mm of r] (d) {};
+  \node[actiune, below=8mm of d] (c) {Stinge LED-ul și scrie\\cât timp a trecut};
+  \draw[flux] (s) -- (a); \draw[flux] (a) -- (b); \draw[flux] (b) -- (r); \draw[flux] (r) -- (d);
+  \draw[flux] (d) -- node[garda, right] {[butonul e apăsat]} (c);
+  \draw[flux] (d.east) -- node[garda, below] {[încă nu]} ++(16mm,0) |- (r.east);
+  \draw[flux] (c.west) -- ++(-10mm,0) |- (a.west);
+\end{tikzpicture}

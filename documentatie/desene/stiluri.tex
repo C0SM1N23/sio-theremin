@@ -1,0 +1,155 @@
+% Stiluri pentru scheme, montaje pe breadboard, diagrame UML si casetele din laboratoare.
+% Se incarca dupa tikz, circuitikz si xcolor.
+
+\definecolor{placauno}{HTML}{00878F}
+\definecolor{firrosu}{HTML}{D32F2F}
+\definecolor{firnegru}{HTML}{37474F}
+\definecolor{firgalben}{HTML}{F2B705}
+\definecolor{firverde}{HTML}{2E8B57}
+\definecolor{firalbastru}{HTML}{1E64C8}
+\definecolor{firportocaliu}{HTML}{EF7D00}
+\definecolor{firmov}{HTML}{7B3FA0}
+\definecolor{rezbej}{HTML}{E8D3A2}
+\definecolor{maro}{HTML}{7B4A21}
+\definecolor{auriu}{HTML}{C9A227}
+\definecolor{verdeok}{HTML}{3C8D3C}
+\definecolor{rosuatentie}{HTML}{C0392B}
+
+%---------------------------------------------------------------- casete
+\usepackage[most]{tcolorbox}
+\tcbset{caseta/.style={enhanced, breakable, sharp corners, boxrule=0pt, leftrule=3pt,
+  left=7pt, right=7pt, top=4pt, bottom=4pt, before skip=7pt, after skip=7pt, fontupper=\small}}
+\newtcolorbox{vedeti}{caseta, colback=verdeok!7, colframe=verdeok,
+  before upper={\textbf{Ce trebuie să vedeți.}\ }}
+\newtcolorbox{atentie}{caseta, colback=rosuatentie!6, colframe=rosuatentie,
+  before upper={\textbf{Atenție.}\ }}
+\newtcolorbox{indiciu}{caseta, colback=titlu!6, colframe=titlu,
+  before upper={\textbf{Indiciu.}\ }}
+\newtcolorbox{azi}{caseta, colback=fundal, colframe=titlu!70, fontupper=\normalsize}
+
+%---------------------------------------------------------------- scheme electrice
+\tikzset{
+  modul/.style={draw, thick},
+  placascheme/.style={draw, thick, fill=fundal},
+}
+
+%---------------------------------------------------------------- montaj pe breadboard (unitate: mm)
+% Arduino UNO R4 WiFi vazut de sus. Coordonatele pinilor: (nume-D6), (nume-5V), (nume-A0) ...
+\tikzset{pics/uno/.style={code={
+  \fill[placauno, rounded corners=1.5mm] (0,0) rectangle (68.6,53.3);
+  \fill[gray!55, rounded corners=0.6mm] (-1.5,35) rectangle (6.5,43);
+  \fill[black!80, rounded corners=0.4mm] (-2,4.5) rectangle (11,13.5);
+  \node[white, font=\bfseries\small] at (23,27) {UNO R4 WiFi};
+  \node[white, font=\scriptsize] at (23,22.5) {Arduino};
+  % matricea de LED-uri a placii
+  \fill[black!70, rounded corners=0.5mm] (37,10.5) rectangle (61.5,27);
+  \foreach \i in {0,...,11} \foreach \j in {0,...,7} \fill[gray!35] (38.4+\i*2,12.1+\j*2) circle (0.42);
+  \fill[black!85] (17.4,49.6) rectangle (43,52);
+  \fill[black!85] (44.4,49.6) rectangle (64.8,52);
+  \foreach \x/\n/\e in {18.80/SCL/SCL, 21.34/SDA/SDA, 23.88/AREF/AREF, 26.42/GND/GNDs, 28.96/13/D13,
+      31.50/12/D12, 34.04/11/D11, 36.58/10/D10, 39.12/9/D9, 41.66/8/D8, 45.72/7/D7, 48.26/6/D6,
+      50.80/5/D5, 53.34/4/D4, 55.88/3/D3, 58.42/2/D2, 60.96/1/D1, 63.50/0/D0} {
+    \fill[gray!35] (\x-0.55,50.25) rectangle (\x+0.55,51.35);
+    \coordinate (-\e) at (\x,50.8);
+    \node[white, font=\fontsize{5}{5}\selectfont, rotate=90, anchor=east, inner sep=0.6pt] at (\x,48.9) {\n};
+  }
+  \fill[black!85] (26.7,1.3) rectangle (47,3.7);
+  \fill[black!85] (49.5,1.3) rectangle (64.8,3.7);
+  \foreach \x/\n/\e in {27.94//NC, 30.48/IOREF/IOREF, 33.02/RESET/RESET, 35.56/3.3V/3V3, 38.10/5V/5V,
+      40.64/GND/GND1, 43.18/GND/GND2, 45.72/VIN/VIN, 50.80/A0/A0, 53.34/A1/A1, 55.88/A2/A2,
+      58.42/A3/A3, 60.96/A4/A4, 63.50/A5/A5} {
+    \fill[gray!35] (\x-0.55,1.95) rectangle (\x+0.55,3.05);
+    \coordinate (-\e) at (\x,2.5);
+    \node[white, font=\fontsize{5}{5}\selectfont, rotate=90, anchor=west, inner sep=0.6pt] at (\x,4.4) {\n};
+  }
+}}}
+
+% Breadboard cu #1 coloane. Gauri: (nume-c-r), r = 1..5 jos, 6..10 sus.
+% Sine: (nume-c-p) plus jos, (nume-c-m) minus jos, (nume-c-P) plus sus, (nume-c-M) minus sus.
+\tikzset{pics/breadboard/.style={code={
+  \pgfmathsetmacro{\lat}{4+(#1+1)*2.54}
+  \fill[gray!7, draw=gray!45, rounded corners=1mm] (0,0) rectangle (\lat,50);
+  \fill[gray!20] (2,24.9) rectangle (\lat-2,25.9);
+  \draw[firalbastru, line width=0.7pt] (3,2.2) -- (\lat-3,2.2);
+  \draw[firrosu, line width=0.7pt] (3,8.4) -- (\lat-3,8.4);
+  \draw[firrosu, line width=0.7pt] (3,41.6) -- (\lat-3,41.6);
+  \draw[firalbastru, line width=0.7pt] (3,47.8) -- (\lat-3,47.8);
+  \node[font=\scriptsize\bfseries, firalbastru] at (1.6,4.0) {−};
+  \node[font=\scriptsize\bfseries, firrosu] at (1.6,6.54) {+};
+  \node[font=\scriptsize\bfseries, firrosu] at (1.6,43.46) {+};
+  \node[font=\scriptsize\bfseries, firalbastru] at (1.6,46.0) {−};
+  \foreach \c in {1,...,#1} {
+    \pgfmathsetmacro{\x}{4+\c*2.54}
+    \foreach \r in {1,...,5} {
+      \pgfmathsetmacro{\y}{12.7+(\r-1)*2.54}
+      \fill[gray!55] (\x-0.45,\y-0.45) rectangle (\x+0.45,\y+0.45);
+      \coordinate (-\c-\r) at (\x,\y);
+    }
+    \foreach \r in {6,...,10} {
+      \pgfmathsetmacro{\y}{27.94+(\r-6)*2.54}
+      \fill[gray!55] (\x-0.45,\y-0.45) rectangle (\x+0.45,\y+0.45);
+      \coordinate (-\c-\r) at (\x,\y);
+    }
+    \foreach \r/\y in {m/4.0, p/6.54, P/43.46, M/46.0} {
+      \fill[gray!55] (\x-0.45,\y-0.45) rectangle (\x+0.45,\y+0.45);
+      \coordinate (-\c-\r) at (\x,\y);
+    }
+    \pgfmathtruncatemacro{\rest}{mod(\c,5)}
+    \ifnum\rest=0 \node[font=\fontsize{4.5}{5}\selectfont, gray] at (\x,24.0) {\c};\fi
+  }
+}}}
+
+% Encoderul KY-040, cu pinii pe marginea din dreapta: (nume-CLK), (nume-DT), (nume-SW), (nume-VCC), (nume-GND)
+\tikzset{pics/encoder/.style={code={
+  \fill[black!80, rounded corners=1mm] (0,0) rectangle (20,26);
+  \fill[gray!65] (9,13) circle (6.5);
+  \fill[gray!35] (9,13) circle (3);
+  \foreach \i/\n/\e in {0/CLK/CLK, 1/DT/DT, 2/SW/SW, 3/+/VCC, 4/GND/GND} {
+    \pgfmathsetmacro{\y}{18.08-\i*2.54}
+    \fill[gray!40] (20,\y-0.4) rectangle (22.5,\y+0.4);
+    \coordinate (-\e) at (22.5,\y);
+    \node[white, font=\fontsize{5}{5}\selectfont, anchor=east, inner sep=0.5pt] at (19.6,\y) {\n};
+  }
+}}}
+
+% fir de legatura: \fir[culoare]{drum}
+\newcommand{\fir}[2][firalbastru]{%
+  \draw[line width=2.3pt, black!55, rounded corners=1.6mm] #2;
+  \draw[line width=1.6pt, #1, rounded corners=1.6mm] #2;}
+
+% LED pe breadboard: \ledbb{anod}{catod}, gauri vecine pe acelasi rand
+\newcommand{\ledbb}[2]{%
+  \path (#1) -- (#2) coordinate[pos=0.5] (ledm);
+  \draw[gray!60, line width=0.8pt] (#1) -- ++(0,4.2);
+  \draw[gray!60, line width=0.8pt] (#2) -- ++(0,4.2);
+  \fill[firrosu!80!black] ($(ledm)+(-3,4.2)$) rectangle ($(ledm)+(3,5.1)$);
+  \filldraw[fill=firrosu!75, draw=firrosu!55!black] ($(ledm)+(-2.5,5.1)$) -- ($(ledm)+(-2.5,8)$)
+    arc[start angle=180, end angle=0, radius=2.5] -- ($(ledm)+(2.5,5.1)$) -- cycle;
+  \node[font=\scriptsize\bfseries, anchor=east, inner sep=0.8pt] at ($(#1)+(-0.5,2.4)$) {+};}
+
+% rezistor orizontal pe breadboard: \rezbb{capat}{capat}{banda1}{banda2}{banda3}
+\newcommand{\rezbb}[5]{%
+  \draw[gray!60, line width=0.8pt] (#1) -- (#2);
+  \path (#1) -- (#2) coordinate[pos=0.5] (rm);
+  \filldraw[fill=rezbej, draw=rezbej!60!black, rounded corners=1mm] ($(rm)+(-3.8,-1.35)$) rectangle ($(rm)+(3.8,1.35)$);
+  \fill[#3] ($(rm)+(-2.6,-1.35)$) rectangle ($(rm)+(-1.9,1.35)$);
+  \fill[#4] ($(rm)+(-1.4,-1.35)$) rectangle ($(rm)+(-0.7,1.35)$);
+  \fill[#5] ($(rm)+(-0.2,-1.35)$) rectangle ($(rm)+(0.5,1.35)$);
+  \fill[auriu] ($(rm)+(1.8,-1.35)$) rectangle ($(rm)+(2.5,1.35)$);}
+
+%---------------------------------------------------------------- diagrame UML
+\tikzset{
+  actiune/.style={draw, rounded corners=2.2mm, align=center, minimum height=7mm, inner xsep=2.5mm, fill=white, font=\footnotesize},
+  decizie/.style={draw, diamond, aspect=1.7, inner sep=0.6mm, minimum size=5mm, fill=white},
+  initial/.style={circle, fill=black, minimum size=3.2mm, inner sep=0},
+  final/.style={circle, draw, thick, minimum size=3.8mm, inner sep=0,
+    path picture={\fill (path picture bounding box.center) circle (1.15mm);}},
+  flux/.style={-{Stealth[length=2mm]}, semithick},
+  garda/.style={font=\scriptsize, fill=white, inner sep=1pt},
+  stare/.style={draw, rounded corners=2.6mm, minimum height=8mm, minimum width=20mm, align=center, fill=fundal, font=\footnotesize},
+  nota/.style={draw=gri, fill=yellow!8, font=\scriptsize, align=left, inner sep=3pt},
+  linievieata/.style={dashed, gri},
+  obiect/.style={draw, fill=fundal, minimum height=7mm, align=center, font=\footnotesize},
+  mesaj/.style={-{Stealth[length=2mm]}, semithick},
+  raspuns/.style={-{Stealth[length=2mm]}, dashed},
+}

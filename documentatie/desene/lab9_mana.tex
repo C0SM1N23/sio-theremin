@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+  \node[initial] (i) {};
+  \node[stare, right=8mm of i, minimum width=28mm] (f) {Fără mână\\{\scriptsize (liniște)}};
+  \node[stare, right=48mm of f, minimum width=28mm] (m) {Mână deasupra\\{\scriptsize (se aude)}};
+  \draw[flux] (i) -- (f);
+  \draw[flux] ($(f.east)+(0,2mm)$) -- node[garda, above] {citire sub 50\,cm / distanța = citirea} ($(m.west)+(0,2mm)$);
+  \draw[flux] ($(m.west)-(0,2mm)$) -- node[garda, below, align=center] {[6 citiri ratate la rând (12 la volum)]} ($(f.east)-(0,2mm)$);
+  \draw[flux] (m.north) ++(-5mm,0) .. controls +(-2mm,11mm) and +(2mm,11mm) .. ($(m.north)+(5mm,0)$)
+    node[pos=0.5, above, garda, align=center] {citire bună / \cod{ratari = 0},\\distanța se apropie de citire};
+  \draw[flux] (m.south) ++(5mm,0) .. controls +(2mm,-11mm) and +(-2mm,-11mm) .. ($(m.south)-(5mm,0)$)
+    node[pos=0.5, below, garda] {citire ratată / \cod{ratari++}};
+\end{tikzpicture}

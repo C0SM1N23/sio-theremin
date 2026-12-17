@@ -1,0 +1,1560 @@
+% Compilare:  latexmk -xelatex documentatie.tex
+% Pozele se pun in folderul poze/, cu numele scris in chenarul fiecareia (jpg, jpeg sau png).
+% Cat timp o poza lipseste, in locul ei apare un chenar cu descrierea.
+\documentclass[11pt,a4paper]{article}
+
+% Solutia completa a exercitiului 9.3
+\newcommand{\codfinal}{cod/rezolvari/lab9_ex3.ino}
+
+%---------------------------------------------------------------- aspectul din Word
+\usepackage[margin=2.54cm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Calibri}{%
+  \setmainfont{Calibri}%
+  \newfontfamily\fonttitlu{Calibri Light}%
+}{%
+  \setmainfont{Carlito}%
+  \newfontfamily\fonttitlu{Carlito}%
+}
+\IfFontExistsTF{Consolas}{\setmonofont{Consolas}[Scale=0.92]}{\setmonofont{Inconsolata}[Scale=0.95]}
+\usepackage[romanian]{babel}
+\usepackage{xcolor}
+\definecolor{titlu}{HTML}{2F5496}
+\definecolor{titlumic}{HTML}{1F3763}
+\definecolor{legenda}{HTML}{44546A}
+\definecolor{fundal}{HTML}{F3F5F9}
+\definecolor{comentariu}{HTML}{3F7F3F}
+\definecolor{gri}{HTML}{7F7F7F}
+
+\linespread{1.08}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt plus 1pt}
+\raggedright
+\raggedbottom
+
+\usepackage{titlesec,titletoc}
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{2}
+\titleformat{\section}{\fonttitlu\fontsize{16}{19.5}\selectfont\color{titlu}\raggedright}{Capitolul \thesection:}{0.3em}{}
+\titlespacing*{\section}{0pt}{14pt plus 3pt}{-3pt}
+\titleformat{\subsection}{\fonttitlu\fontsize{13}{16}\selectfont\color{titlu}\raggedright}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt}{-4pt}
+\titleformat{\subsubsection}{\fonttitlu\fontsize{12}{14.5}\selectfont\color{titlumic}\raggedright}{}{0pt}{}
+\titlespacing*{\subsubsection}{0pt}{6pt plus 2pt}{-5pt}
+\titlecontents{section}[0pt]{\vspace{1pt}}{Capitolul \thecontentslabel: }{}{\titlerule*[0.32em]{.}\contentspage}
+\titlecontents{subsection}[0.5cm]{\vspace{-3pt}}{}{}{\titlerule*[0.32em]{.}\contentspage}
+
+\usepackage{enumitem}
+\setlist{leftmargin=1.27cm, itemsep=2pt, parsep=0pt, topsep=-2pt}
+\usepackage{graphicx,float,array,tabularx,booktabs,amsmath,needspace}
+\renewcommand{\arraystretch}{1.15}
+\usepackage{caption}
+\captionsetup{font={small,it,color=legenda}, labelfont={small,it,color=legenda}, skip=5pt, justification=centering}
+\setlength{\intextsep}{8pt}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Theremin digital cu Arduino UNO R4}, pdfauthor={Bunea Cosmin-Andrei, Cladiade Gabriel Nicolas, Bajcsi Elias}}
+
+% fiecare capitol, de la al doilea, incepe pe pagina noua
+\newcommand{\sectionbreak}{\ifnum\value{section}>0 \clearpage\fi}
+% titluri mici, care nu apar in cuprins
+\newcommand{\sub}[1]{\Needspace{6\baselineskip}\subsection*{#1}}
+\newcommand{\parte}[1]{\Needspace{7\baselineskip}\subsubsection*{#1}}
+% \lab{numar}{titlu}{timp}{piese}
+\newcommand{\lab}[4]{%
+  \clearpage\phantomsection\subsection*{Laboratorul #1: #2}\addcontentsline{toc}{subsection}{Laboratorul #1: #2}%
+  \par\colorbox{fundal}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small\strut\textbf{Timp:} #3\\\textbf{Piese:} #4\strut}}\par}
+
+%---------------------------------------------------------------- codul
+\usepackage{listings}
+\lstset{
+  language=C++, basicstyle=\ttfamily\fontsize{8.5}{10.8}\selectfont,
+  columns=fixed, basewidth=0.52em, keepspaces=true, showstringspaces=false, tabsize=2,
+  breaklines=true, breakindent=2em,
+  backgroundcolor=\color{fundal}, frame=single, rulecolor=\color{fundal}, framesep=4pt,
+  xleftmargin=5pt, xrightmargin=5pt, aboveskip=6pt, belowskip=6pt,
+  commentstyle=\color{comentariu}, keywordstyle=\color{titlu}, stringstyle=\color{legenda},
+  morekeywords={uint32_t,uint8_t,int8_t,IRQn_Type,FspTimer}}
+\newcommand{\cod}[1]{{\ttfamily\detokenize{#1}}}
+
+%---------------------------------------------------------------- exercitiile
+% Codul care incape pe o pagina nu se rupe: se masoara intai, apoi se trece pe pagina noua daca nu are loc.
+% \programlung{fisier}: un program mai lung de o pagina se rupe doar intre functii, nu in mijlocul lor.
+\ExplSyntaxOn
+\ior_new:N \g_cod_ior
+\int_new:N \l_cod_linie_int
+\int_new:N \l_cod_start_int
+\bool_new:N \l_cod_gol_bool
+\bool_new:N \l_cod_titlu_bool
+\clist_new:N \l_cod_bucati_clist
+\NewDocumentCommand \programlung { m }
+  {
+    \par
+    \clist_clear:N \l_cod_bucati_clist
+    \int_zero:N \l_cod_linie_int
+    \int_set:Nn \l_cod_start_int { 1 }
+    \bool_set_false:N \l_cod_gol_bool
+    \bool_set_false:N \l_cod_titlu_bool
+    \ior_open:Nn \g_cod_ior {#1}
+    \ior_str_map_inline:Nn \g_cod_ior
+      {
+        \int_incr:N \l_cod_linie_int
+        \tl_if_blank:nTF {##1}
+          { \bool_set_true:N \l_cod_gol_bool }
+          {
+            % dupa un rand gol, un rand lipit de margine incepe o bucata noua
+            \bool_lazy_and:nnT { \l_cod_gol_bool } { ! \l_cod_titlu_bool }
+              {
+                \str_if_eq:eeF { \str_head:n {##1} } { ~ }
+                  {
+                    \clist_put_right:Ne \l_cod_bucati_clist
+                      { { \int_use:N \l_cod_start_int } { \int_eval:n { \l_cod_linie_int - 1 } } }
+                    \int_set_eq:NN \l_cod_start_int \l_cod_linie_int
+                  }
+              }
+            \bool_set_false:N \l_cod_gol_bool
+            \str_case_e:nnF { \str_range:nnn {##1} { 1 } { 5 } }
+              {
+                { //~== } { \bool_set_true:N \l_cod_titlu_bool }
+                { //~-- } { \bool_set_true:N \l_cod_titlu_bool }
+              }
+              { \bool_set_false:N \l_cod_titlu_bool }
+          }
+      }
+    \ior_close:N \g_cod_ior
+    \clist_put_right:Ne \l_cod_bucati_clist
+      { { \int_use:N \l_cod_start_int } { \int_use:N \l_cod_linie_int } }
+    \vspace { 4pt }
+    \group_begin:
+      \dim_zero:N \parskip
+      \clist_map_inline:Nn \l_cod_bucati_clist { \cod_tipareste:nnn {#1} ##1 }
+    \group_end:
+    \vspace { 4pt }
+  }
+\cs_new_protected:Npn \cod_tipareste:nnn #1#2#3
+  {
+    \Needspace { \dim_eval:n { 10.8pt * \int_eval:n { #3 - #2 + 2 } } }
+    \lstinputlisting [ firstline=#2, lastline=#3, showlines=true, frame=lr, aboveskip=0pt, belowskip=0pt ] {#1}
+  }
+\ExplSyntaxOff
+\newsavebox{\cutie}
+\newlength{\inaltime}
+\newcommand{\faloc}[1]{%
+  \setbox\cutie=\vbox{\hsize=\linewidth #1}%
+  \setlength{\inaltime}{\dimexpr\ht\cutie+\dp\cutie+4\baselineskip\relax}%
+  \ifdim\inaltime<0.97\textheight \Needspace{\inaltime}\let\program\lstinputlisting
+  \else \Needspace{0.6\textheight}\let\program\programlung\fi}
+\newcommand{\detalii}[1]{{\small\color{gri}#1\par}}
+% \exemplu{fisier}{text}
+\newcommand{\exemplu}[2]{%
+  \faloc{#2\par\lstinputlisting{cod/exercitii/#1.ino}}%
+  \subsubsection*{Exemplu}\lstinputlisting{cod/exercitii/#1.ino}#2\par}
+% \exercitiu[optiuni]{numar}{titlu}{fisier}{text}{ce trebuie sa vedeti}
+\newcommand{\exercitiu}[6][]{%
+  \faloc{#5\par\detalii{x}\lstinputlisting[#1]{cod/exercitii/#4.ino}}%
+  \titluex{#2}{#3}{#4}#5\par\ifx\relax#1\relax\program{cod/exercitii/#4.ino}\else\lstinputlisting[#1]{cod/exercitii/#4.ino}\fi
+  \ifx\relax#6\relax\else\begin{vedeti}#6\end{vedeti}\fi}
+\newcommand{\titluex}[3]{%
+  \Needspace{9\baselineskip}\subsubsection*{Exercițiul #1: #2}%
+  \detalii{Fișierul \cod{#3.ino}. Rezolvarea este la pagina \pageref{rez:#1}.}}
+% \dezero{numar}{titlu}{text}
+\newcommand{\dezero}[3]{%
+  \faloc{#3}\subsubsection*{Exercițiul #1, de la zero: #2}%
+  \detalii{Dacă mai aveți timp. Rezolvarea este la pagina \pageref{rez:#1}.}#3\par}
+% \labrez{numar}{titlu}
+\newcommand{\labrez}[2]{\ifnum#1>1 \clearpage\fi\subsection*{Laboratorul #1: #2}}
+\newcommand{\titlurez}[2]{\Needspace{7\baselineskip}\phantomsection\subsubsection*{Exercițiul #1: #2}\label{rez:#1}}
+% \rezolvare{numar}{titlu}{fisier}{text}
+\newcommand{\rezolvare}[4]{%
+  \faloc{\lstinputlisting{cod/rezolvari/#3.ino}#4\par}%
+  \titlurez{#1}{#2}\program{cod/rezolvari/#3.ino}#4\par}
+
+%---------------------------------------------------------------- desenele
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc,decorations.pathreplacing}
+\usepackage[european]{circuitikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\tikzset{
+  bloc/.style={draw, rounded corners=3pt, align=center, minimum height=1.1cm, minimum width=2.1cm, font=\small},
+  sag/.style={-{Stealth[length=2.4mm]}, semithick},
+  eti/.style={font=\footnotesize}}
+\input{desene/stiluri.tex}
+\usepackage{adjustbox}
+% \desen{fisier}{legenda}: un desen din folderul desene, cu eticheta fig:fisier
+\newcommand{\desen}[2]{\begin{figure}[H]\centering\begin{adjustbox}{max width=\linewidth}\input{desene/#1}\end{adjustbox}\caption{#2}\label{fig:#1}\end{figure}}
+
+%---------------------------------------------------------------- pozele
+\makeatletter
+\newcounter{poza}
+\newcommand{\cautapoza}[1]{%
+  \let\fisierpoza\@empty
+  \@for\@ext:=jpg,jpeg,png,JPG,JPEG,PNG\do{%
+    \ifx\fisierpoza\@empty\IfFileExists{poze/#1.\@ext}{\edef\fisierpoza{poze/#1.\@ext}}{}\fi}}
+% \imagine{latime}{inaltime}{fisier fara extensie}{descriere}
+\newcommand{\imagine}[4]{%
+  \stepcounter{poza}\cautapoza{#3}%
+  \ifx\fisierpoza\@empty
+    \begin{tikzpicture}
+      \node[draw=gri, dashed, fill=fundal, inner sep=6pt, minimum width=#1, minimum height=#2,
+            text width=\dimexpr#1-16pt\relax, align=center, font=\small]
+        {\hyphenpenalty=10000 {\bfseries\color{titlu}POZA \thepoza}\\[3pt] #4\\[4pt] {\footnotesize\color{gri}\ttfamily poze/\detokenize{#3}.jpg}};
+    \end{tikzpicture}%
+  \else
+    \includegraphics[width=#1,height=#2,keepaspectratio]{\fisierpoza}%
+  \fi}
+\makeatother
+% \poza{latime}{inaltime}{fisier}{descriere}{legenda}
+\newcommand{\poza}[5]{\begin{figure}[H]\centering\imagine{#1}{#2}{#3}{#4}\caption{#5}\end{figure}}
+% \componenta{fisier}{descriere poza}{legenda}{caracteristici}
+% \componenta[sursa pozei]{fisier}{descriere poza}{legenda}{caracteristici}
+\newcommand{\componenta}[5][]{%
+  \par\begin{minipage}[t]{0.34\textwidth}\vspace{0pt}\centering
+    \imagine{\linewidth}{4.1cm}{#2}{#3}\captionof{figure}{#4}%
+    \ifx\relax#1\relax\else{\scriptsize\color{gri}#1\par}\fi
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.62\textwidth}\vspace{0pt}\small\raggedright\setlength{\parskip}{5pt}#5\end{minipage}\par}
+\newenvironment{fisa}{\tabularx{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}X@{}}}{\endtabularx}
+% \registru{fisier}{legenda}
+\newcommand{\registru}[2]{\begin{figure}[H]\centering\includegraphics[width=0.8\textwidth]{poze/registre/#1.png}\caption{#2}\end{figure}}
+
+\begin{document}
+
+{\fonttitlu\fontsize{28}{32}\selectfont\addfontfeatures{LetterSpace=-1.5} Theremin digital cu Arduino UNO R4\par}
+\vspace{-2pt}
+{\color{legenda}Lucrare de laborator SIO-EP · Bunea Cosmin-Andrei, Cladiade Gabriel Nicolas, Bajcsi Elias\par}
+
+\renewcommand{\contentsname}{Cuprins}
+{\setlength{\parskip}{4pt}\tableofcontents}
+
+%=====================================================================
+\section*{Introducere}
+
+\noindent\begin{minipage}[t]{0.6\textwidth}\vspace{0pt}\setlength{\parskip}{8pt}
+Thereminul este un instrument la care cânți fără să îl atingi: miști mâinile prin aer și sunetul se schimbă. Aici construim unul cu Arduino. Mâna stângă alege nota, mâna dreaptă alege volumul, iar un LCD și o matrice de LED-uri arată ce se aude. Cum sună un theremin adevărat: Peter Pringle cântă „Over the Rainbow”, la \href{https://www.youtube.com/watch?v=K6KbEnGnymk}{\color{titlu}\nolinkurl{youtube.com/watch?v=K6KbEnGnymk}}.
+
+Lucrarea are 9 laboratoare, fiecare de cel mult două ore. Primele se pot face fără să fi lucrat vreodată cu Arduino, iar la ultimul punem totul împreună. Capitolele 2--5 descriu piesele, montajul și regiștrii, capitolul 6 conține laboratoarele, iar capitolul 7 rezolvările.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.35\textwidth}\vspace{0pt}\centering
+  \imagine{\linewidth}{6.5cm}{theremin_adevarat}{Clara Rockmore cântând la theremin}\captionof{figure}{Clara Rockmore la theremin. Mâna de lângă antena verticală alege nota, cea de deasupra buclei alege volumul}
+\end{minipage}
+
+%=====================================================================
+\section{Obiectivele lucrării}
+
+La final veți ști:
+
+\begin{itemize}
+  \item să faceți un montaj pe breadboard și să alegeți rezistoarele potrivite;
+  \item să scrieți pe un LCD prin două fire (I2C);
+  \item să citiți un encoder cu ajutorul întreruperilor;
+  \item să desenați pe o matrice de LED-uri RGB;
+  \item să măsurați distanța cu ultrasunete, folosind direct un timer din microcontroler, fără \cod{pulseIn()};
+  \item să produceți o sinusoidă cu ieșirea analogică (DAC), fără \cod{tone()};
+  \item să legați la Arduino un amplificator cu alimentare separată;
+  \item să faceți ca toate acestea să meargă în același timp.
+\end{itemize}
+
+%=====================================================================
+\section{Introducere în Arduino}
+
+\sub{Ce este Arduino}
+
+Arduino este o placă mică pe care o programezi de la calculator, printr-un cablu USB. Are pini la care legi senzori, ecrane sau motoare. Noi folosim Arduino UNO R4 WiFi.
+
+\componenta{arduino_uno_r4}{Placa Arduino UNO R4 WiFi văzută de sus, cu pinii vizibili}{Arduino UNO R4 WiFi}{%
+\begin{fisa}
+\toprule
+Microcontroler & Renesas RA4M1, la 48\,MHz \\
+Memorie & 256\,kB pentru program, 32\,kB RAM \\
+Tensiune & 5\,V, prin USB \\
+Curent dat de un pin & cel mult 4\,mA, la aproape toți pinii \\
+Ieșire analogică & pinul A0 (DAC pe 12 biți) \\
+\bottomrule
+\end{fisa}
+
+Am ales UNO R4 pentru ieșirea analogică. UNO R3 nu are una, deci nu poate scoate direct un sunet curat.}
+
+\sub{Ce e diferit față de C-ul obișnuit}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{C obișnuit} & \textbf{Arduino} \\
+\midrule
+Programul începe în \cod{main()}. & Scriem două funcții: \cod{setup()} rulează o dată, la pornire, iar \cod{loop()} se repetă la nesfârșit. \\
+Pinii se configurează prin regiștri. & Există funcții gata făcute, de exemplu \cod{digitalWrite()}. Regiștrii se pot folosi în continuare, iar noi îi folosim unde avem nevoie de viteză. \\
+Programul se încarcă cu un aparat separat. & Programul se încarcă prin USB. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\sub{Ce trebuie instalat}
+
+\begin{enumerate}
+  \item Instalați Arduino IDE 2, de pe \cod{arduino.cc/en/software}.
+  \item Din Boards Manager (a doua iconiță din stânga) instalați pachetul \emph{Arduino UNO R4 Boards}.
+  \item Din Library Manager (iconița cu cărți) instalați \emph{LiquidCrystal I2C}, de Frank de Brabander, și \emph{Adafruit NeoPixel}.
+  \item Legați placa prin USB și alegeți-o din lista de sus: \emph{Arduino UNO R4 WiFi}, pe portul COM care apare.
+  \item Deschideți fișierul \cod{.ino} al exercițiului. Arduino IDE vrea ca fiecare program să stea într-un folder cu același nume. Dacă nu stă, vă întreabă și îl mută singur.
+  \item Apăsați săgeata (Upload). Ca să vedeți ce trimite placa, deschideți Serial Monitor și alegeți din lista lui 115200 baud.
+\end{enumerate}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[eticheta/.style={font=\footnotesize, align=center, anchor=north}]
+  \node[anchor=south west, inner sep=0] at (0,0) {\includegraphics[width=15cm]{poze/arduino_ide_bara.png}};
+  \draw[gri] (0.96,0) |- (1.4,-0.45) node[eticheta, anchor=west] {Upload (încarcă pe placă)};
+  \draw[gri] (0.40,0) |- (1.4,-0.95) node[eticheta, anchor=west] {Verify (compilează)};
+  \draw[gri] (3.72,0.62) -- (3.72,1.0) node[eticheta, anchor=south] {placa și portul};
+  \draw[gri] (14.56,0.62) -- (14.56,1.0) node[eticheta, anchor=south] {Serial Monitor};
+\end{tikzpicture}
+\caption{Butoanele din bara de sus a Arduino IDE}
+\end{figure}
+
+\sub{Bibliotecile folosite}
+
+În afară de \cod{LiquidCrystal_I2C} și \cod{Adafruit_NeoPixel}, toate vin odată cu placa.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Bibliotecă} & \textbf{La ce ne trebuie} \\
+\midrule
+\cod{Arduino.h} & funcțiile de bază: pini, timp, Serial Monitor \\
+\cod{Wire.h} & trimite date prin I2C \\
+\cod{LiquidCrystal_I2C.h} & scrie pe LCD; o folosim în laboratoarele 2 și 4 și în programul final \\
+\cod{Adafruit_NeoPixel.h} & aprinde LED-urile matricei; o folosim din laboratorul 5 \\
+\cod{analogWave.h} & scoate un sunet simplu la A0; o folosim la începutul laboratorului 7 \\
+\cod{FspTimer.h} & cheamă o funcție de 48\,000 de ori pe secundă, pentru sunet \\
+\cod{IRQManager.h} & leagă o întrerupere de o funcție din program \\
+\cod{math.h} & sinus, putere, logaritm \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%=====================================================================
+\section{Descrierea componentelor}
+
+\sub{Senzorul de distanță HC-SR04 (două bucăți)}
+
+\componenta{hc_sr04}{Un senzor HC-SR04 din față, cu numele pinilor lizibile (VCC, Trig, Echo, GND)}{Senzorul HC-SR04}{%
+\begin{fisa}
+\toprule
+Alimentare & 5\,V \\
+Legătura cu placa & doi pini digitali: Trig și Echo \\
+Cât vede & între 2 și 400\,cm; noi folosim 5--50\,cm \\
+Alte piese & nu are nevoie \\
+\bottomrule
+\end{fisa}
+
+La un impuls scurt pe Trig, senzorul trimite ultrasunete și ține pinul Echo pe 1 până se întoarce ecoul. Din durata acestui impuls calculăm distanța.}
+
+L-am ales pentru că e ieftin și ne lasă să măsurăm noi timpul. Un senzor infraroșu dă o tensiune care nu crește proporțional cu distanța, iar unul cu laser trimite distanța gata calculată.
+
+\sub{Amplificatorul TDA2030A și difuzorul}
+
+\componenta{amplificator}{Modulul TDA2030A, legat}{Amplificatorul TDA2030A}{%
+\begin{fisa}
+\toprule
+Alimentare & 12\,V, de la un alimentator separat \\
+Intrare & semnal slab, la pinul IN \\
+Ieșire & difuzorul (8\,Ω, 3\,W), la clema albastră \\
+Reglaj & potențiometrul de pe modul: volumul general \\
+Alte piese & două rezistoare: 10\,kΩ și 1\,kΩ \\
+\bottomrule
+\end{fisa}
+
+Un pin Arduino dă doar câțiva miliamperi, prea puțin pentru un difuzor. Rezistoarele micșorează semnalul de 11 ori, ca amplificatorul să nu distorsioneze. Calculul este în laboratorul 7.}
+
+\begin{figure}[H]\centering
+\begin{minipage}[t]{0.47\textwidth}\centering
+  \imagine{\linewidth}{5.2cm}{tda2030a_spate}{Spatele modulului TDA2030A, cu numele pinilor}\caption{Numele pinilor sunt pe spatele modulului}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}\centering
+  \imagine{\linewidth}{5.2cm}{difuzor}{Difuzorul, din spate}\caption{Difuzorul: 8\,Ω, 3\,W, scris pe magnet}
+\end{minipage}
+\end{figure}
+
+\sub{Ecranul LCD 1602 cu modul I2C}
+
+\componenta{lcd_1602}{LCD-ul 1602 și modulul I2C de pe spatele lui}{LCD 1602 cu modul I2C}{%
+\begin{fisa}
+\toprule
+Alimentare & 5\,V \\
+Legătura cu placa & I2C: două fire, SDA și SCL \\
+Adresa & 0x27 (la unele module 0x3F) \\
+Afișează & 2 rânduri a câte 16 litere \\
+Alte piese & nu are nevoie \\
+\bottomrule
+\end{fisa}
+
+Fără modulul de pe spate, LCD-ul ar ocupa cel puțin 6 pini. Șurubul de pe modul reglează contrastul.}
+
+\sub{Encoderul KY-040}
+
+\componenta{encoder_ky040}{Encoderul KY-040, cu numele pinilor lizibile (CLK, DT, SW, +, GND)}{Encoderul KY-040}{%
+\begin{fisa}
+\toprule
+Alimentare & 5\,V \\
+Legătura cu placa & trei pini digitali: CLK și DT pentru rotire, SW pentru buton \\
+Alte piese & nu are nevoie \\
+\bottomrule
+\end{fisa}
+
+Arată ca un potențiometru, dar se rotește fără oprire și are și buton. Îl folosim pentru volumul maxim și pentru schimbarea modului. Același modul se vinde și sub numele HW-040, care e scris pe unele plăcuțe, ca în poză.}
+
+\sub{Matricea de LED-uri WS2812B 8×8}
+
+\componenta{matrice_ws2812b}{Matricea de LED-uri}{Matricea WS2812B 8×8}{%
+\begin{fisa}
+\toprule
+Alimentare & 5\,V \\
+Legătura cu placa & un singur pin de date: DIN \\
+LED-uri & 64, fiecare cu roșu, verde, albastru și cu circuitul lui \\
+Curent & până la 60\,mA pe LED, în alb, la lumină maximă \\
+Alte piese & nu are nevoie \\
+\bottomrule
+\end{fisa}
+
+Toate cele 64 de LED-uri primesc culorile pe un singur fir, unul după altul. Programele le țin la lumină mică, ca să nu tragă prea mult curent din USB.}
+
+%=====================================================================
+\section{Descrierea lucrării}
+
+\sub{Cum funcționează}
+
+Cei doi senzori măsoară cât de departe sunt mâinile. Arduino transformă distanțele în notă și volum și scoate sunetul la pinul A0. De acolo, semnalul trece prin amplificator și ajunge la difuzor.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.55cm and 1.15cm]
+  \node[bloc, minimum height=4.4cm, fill=fundal] (ard) {Arduino\\UNO R4};
+  \node[bloc, left=1.5cm of ard, yshift=1.4cm] (s1) {HC-SR04\\notă};
+  \node[bloc, left=1.5cm of ard] (s2) {HC-SR04\\volum};
+  \node[bloc, left=1.5cm of ard, yshift=-1.4cm] (enc) {Encoder};
+  \node[bloc, right=1.3cm of ard, yshift=1.6cm] (lcd) {LCD};
+  \node[bloc, right=1.3cm of ard, yshift=0.25cm] (mat) {Matrice LED};
+  \node[bloc, right=1.3cm of ard, yshift=-1.4cm] (div) {Rezistoare};
+  \node[bloc, right=0.7cm of div] (amp) {Amplificator};
+  \node[bloc, right=0.7cm of amp, minimum width=1.6cm] (dif) {Difuzor};
+  \node[bloc, above=0.6cm of amp] (al) {Alimentator\\12\,V};
+  \draw[sag] (s1) -- node[above,eti]{D4, D2} (s1-|ard.west);
+  \draw[sag] (s2) -- node[above,eti]{D5, D3} (s2-|ard.west);
+  \draw[sag] (enc) -- node[above,eti]{D7--D9} (enc-|ard.west);
+  \draw[sag] (ard.east|-lcd) -- node[above,eti]{A4, A5} (lcd);
+  \draw[sag] (ard.east|-mat) -- node[above,eti]{D6} (mat);
+  \draw[sag] (ard.east|-div) -- node[above,eti]{A0} (div);
+  \draw[sag] (div) -- (amp); \draw[sag] (amp) -- (dif); \draw[sag] (al) -- (amp);
+\end{tikzpicture}
+\caption{Schema bloc}
+\end{figure}
+
+\Needspace{10\baselineskip}
+\sub{Ce se leagă la fiecare pin}
+
+\begin{center}\small
+\begin{minipage}[t]{0.49\textwidth}
+\begin{tabularx}{\linewidth}[t]{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Arduino} & \textbf{Se leagă la} \\
+\midrule
+D2 & Echo, senzorul de notă \\
+D3 & Echo, senzorul de volum \\
+D4 & Trig, senzorul de notă \\
+D5 & Trig, senzorul de volum \\
+D6 & DIN, matricea \\
+D7 & SW, encoder \\
+D8 & CLK, encoder \\
+D9 & DT, encoder \\
+A0 & rezistorul de 10\,kΩ (sunetul) \\
+A4 & SDA, LCD \\
+A5 & SCL, LCD \\
+5V & linia roșie (+) de pe breadboard \\
+GND & linia albastră (−) de pe breadboard \\
+\bottomrule
+\end{tabularx}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\begin{tabularx}{\linewidth}[t]{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Amplificator} & \textbf{Se leagă la} \\
+\midrule
+VCC & plusul alimentatorului de 12\,V \\
+IN & locul unde se întâlnesc cele două rezistoare \\
+GND, cel de lângă IN & GND de la Arduino \\
+GND, celălalt & minusul alimentatorului \\
+clema OUT și GND & difuzorul \\
+\midrule
+\textbf{Rezistoare} & \\
+\midrule
+10\,kΩ & între A0 și IN \\
+1\,kΩ & între IN și GND \\
+\bottomrule
+\end{tabularx}
+
+\vspace{5pt}
+\raggedright
+Senzorii, LCD-ul, encoderul și matricea se alimentează de pe linia de 5\,V. Pinii D0, D1, D10--D13 și A1--A3 rămân liberi.
+\end{minipage}
+\end{center}
+
+\textbf{Atenție:} cei 12\,V merg numai la VCC-ul amplificatorului. Dacă ajung la Arduino, placa se arde.
+
+\begin{figure}[H]\centering
+\resizebox{\textwidth}{!}{%
+\begin{circuitikz}[font=\small, line width=0.5pt]
+  % Arduino
+  \draw[thick, fill=fundal] (5.6,-2.6) rectangle (9.2,10.2);
+  \node[align=center] at (7.4,5.2) {\textbf{Arduino}\\UNO R4 WiFi};
+  % HC-SR04 nota
+  \draw[thick] (1.6,8.0) rectangle (4.0,9.9);
+  \node at (2.8,9.65) {\footnotesize HC-SR04 notă};
+  \foreach \y/\a/\b in {9.15/Trig/D4, 8.55/Echo/D2} {
+    \draw (4.0,\y) node[left]{\footnotesize\a} -- (5.6,\y) node[right]{\footnotesize\b};}
+  \draw (1.6,9.15) node[right]{\footnotesize VCC} -- (0.9,9.15) node[vcc]{\footnotesize 5 V};
+  \draw (1.6,8.55) node[right]{\footnotesize GND} -- (0.9,8.55) node[ground]{};
+  % HC-SR04 volum
+  \draw[thick] (1.6,4.6) rectangle (4.0,6.5);
+  \node at (2.8,6.25) {\footnotesize HC-SR04 volum};
+  \foreach \y/\a/\b in {5.75/Trig/D5, 5.15/Echo/D3} {
+    \draw (4.0,\y) node[left]{\footnotesize\a} -- (5.6,\y) node[right]{\footnotesize\b};}
+  \draw (1.6,5.75) node[right]{\footnotesize VCC} -- (0.9,5.75) node[vcc]{\footnotesize 5 V};
+  \draw (1.6,5.15) node[right]{\footnotesize GND} -- (0.9,5.15) node[ground]{};
+  % encoder
+  \draw[thick] (1.6,0.6) rectangle (4.0,3.1);
+  \node at (2.8,2.85) {\footnotesize Encoder};
+  \foreach \y/\a/\b in {2.35/CLK/D8, 1.75/DT/D9, 1.15/SW/D7} {
+    \draw (4.0,\y) node[left]{\footnotesize\a} -- (5.6,\y) node[right]{\footnotesize\b};}
+  \draw (1.6,2.35) node[right]{\footnotesize +} -- (0.9,2.35) node[vcc]{\footnotesize 5 V};
+  \draw (1.6,1.75) node[right]{\footnotesize GND} -- (0.9,1.75) node[ground]{};
+  % matricea
+  \draw[thick] (1.6,-2.3) rectangle (4.0,-0.4);
+  \node at (2.8,-0.65) {\footnotesize Matrice LED};
+  \draw (4.0,-1.4) node[left]{\footnotesize DIN} -- (5.6,-1.4) node[right]{\footnotesize D6};
+  \draw (1.6,-1.15) node[right]{\footnotesize 5V} -- (0.9,-1.15) node[vcc]{\footnotesize 5 V};
+  \draw (1.6,-1.75) node[right]{\footnotesize GND} -- (0.9,-1.75) node[ground]{};
+  % LCD
+  \draw[thick] (11.2,8.0) rectangle (13.8,9.9);
+  \node at (12.5,9.65) {\footnotesize LCD 1602 I2C};
+  \foreach \y/\a/\b in {9.15/SDA/A4, 8.55/SCL/A5} {
+    \draw (11.2,\y) node[right]{\footnotesize\a} -- (9.2,\y) node[left]{\footnotesize\b};}
+  \draw (13.8,9.15) node[left]{\footnotesize VCC} -- (14.5,9.15) node[vcc]{\footnotesize 5 V};
+  \draw (13.8,8.55) node[left]{\footnotesize GND} -- (14.5,8.55) node[ground]{};
+  % rezistoarele
+  \draw (9.2,5.2) node[left]{\footnotesize A0} to[R, l=10 kΩ] (11.7,5.2) -- (12.8,5.2);
+  \draw (11.7,5.2) to[R, l_=1 kΩ, *-] (11.7,3.0) node[ground]{};
+  % amplificatorul
+  \draw[thick] (12.8,4.2) rectangle (15.6,6.2);
+  \node at (14.2,5.2) {\footnotesize TDA2030A};
+  \node[right] at (12.75,5.6) {\footnotesize IN};
+  \draw (14.2,6.2) node[below]{\footnotesize VCC} -- (14.2,6.6) node[vcc]{\footnotesize +12 V};
+  \draw (15.6,5.2) -- (16.1,5.2) node[ground]{};
+  % difuzorul
+  \draw (13.4,4.2) node[above]{\footnotesize OUT} -- (13.4,2.4) to[loudspeaker, l_=difuzor 8 Ω] (15.0,2.4) -- (15.0,4.2) node[above]{\footnotesize GND};
+  % alimentarea
+  \draw (9.2,1.2) node[left]{\footnotesize 5V} -- (9.9,1.2) node[vcc]{\footnotesize 5 V};
+  \draw (9.2,0.5) node[left]{\footnotesize GND} -- (9.9,0.5) node[ground]{};
+\end{circuitikz}}
+\caption{Schema electrică. Toate GND-urile sunt legate între ele, inclusiv minusul alimentatorului.}
+\label{fig:schema}
+\end{figure}
+
+\sub{Ce face programul}
+
+Sunetul și senzorii merg prin întreruperi, la momente fixe. În timpul rămas, \cod{loop()} se ocupă de encoder, de buton, de LCD și de matrice.
+
+\begin{figure}[H]\centering\hyphenpenalty=10000
+\begin{tikzpicture}[
+  pas/.style={draw, rounded corners=3pt, align=flush center, text width=3.4cm, minimum height=0.95cm, font=\footnotesize},
+  inceput/.style={pas, rounded corners=0.45cm, fill=fundal},
+  dec/.style={draw, diamond, aspect=2.1, align=center, inner sep=1pt, font=\footnotesize},
+  node distance=0.5cm]
+  % programul principal
+  \node[inceput] (a0) {Pornire};
+  \node[pas, below=of a0] (a1) {Pornește LCD-ul, senzorii și sunetul};
+  \node[pas, below=of a1] (a2) {Citește encoderul și butonul};
+  \node[dec, below=of a2] (a3) {Au trecut\\200 ms?};
+  \node[pas, below=0.6cm of a3] (a4) {Scrie pe LCD\\și pe matrice};
+  \draw[sag] (a0)--(a1); \draw[sag] (a1)--(a2); \draw[sag] (a2)--(a3);
+  \draw[sag] (a3)--node[right,eti]{DA}(a4);
+  \draw[sag] (a3.east) -- node[above,eti]{NU} ++(0.6,0) |- (a2.east);
+  \draw[sag] (a4.west) -- ++(-0.3,0) |- (a2.west);
+  % masurarea
+  \node[inceput, right=1.8cm of a0] (b0) {La fiecare 15 ms};
+  \node[pas, below=of b0] (b1) {Ia ecoul senzorului pornit data trecută};
+  \node[dec, below=of b1] (b2) {E o mână\\deasupra?};
+  \node[pas, below=0.6cm of b2] (b3) {Calculează nota\\sau volumul};
+  \node[pas, below=of b3] (b4) {Pornește celălalt senzor};
+  \draw[sag] (b0)--(b1); \draw[sag] (b1)--(b2); \draw[sag] (b2)--node[right,eti]{DA}(b3); \draw[sag] (b3)--(b4);
+  \draw[sag] (b2.east) -- node[above,eti]{NU} ++(0.6,0) |- (b4.east);
+  % sunetul
+  \node[inceput, right=1.5cm of b0] (c0) {De 48\,000 de ori pe secundă};
+  \node[pas, below=of c0] (c1) {Apropie nota și volumul de cele cerute};
+  \node[pas, below=of c1] (c2) {Calculează următorul punct al sunetului};
+  \node[pas, below=of c2] (c3) {Trimite punctul la pinul A0};
+  \draw[sag] (c0)--(c1); \draw[sag] (c1)--(c2); \draw[sag] (c2)--(c3);
+\end{tikzpicture}
+\caption{Schema logică}
+\end{figure}
+
+Dacă un senzor nu vede mâna la mai multe măsurări la rând, se face liniște.
+
+\sub{De la distanță la sunet}
+
+O octavă înseamnă dublarea frecvenței, deci frecvența trebuie să crească exponențial: așa, fiecare centimetru urcă nota cu același interval. Și volumul se aude logaritmic, de aceea îl calculăm în decibeli.
+
+\begin{align*}
+  \text{frecvența} &= 261{,}63 \cdot 2^{\,2 \cdot \frac{50 - d}{45}}\ \text{Hz} &
+  \text{volumul} &= -30 \cdot \frac{d - 5}{35}\ \text{dB}
+\end{align*}
+
+\begin{figure}[H]\centering
+\pgfplotsset{grafic/.style={
+  width=7.4cm, height=5.2cm, axis lines=left, axis line style={gri,-}, tick style={gri}, tick align=outside,
+  ymajorgrids, grid style={black!10}, xmin=0, xmax=52, xtick={5,20,35,50}, label style={font=\footnotesize}, tick label style={font=\footnotesize},
+  title style={font=\small, align=center}, xlabel={distanța d (cm)}, clip=false, /pgf/number format/.cd, use comma, 1000 sep={}}}
+\begin{tikzpicture}
+\begin{axis}[grafic, title={Mâna stângă: frecvența (Hz)}, ymin=0, ymax=1150, ytick={0,250,500,750,1000}]
+  \addplot[titlu, line width=1.5pt, domain=5:50, samples=60] {261.63*2^(2*(50-x)/45)};
+  \addplot[titlu, only marks, mark=*, mark size=2pt] coordinates {(5,1046.5) (27.5,523.3) (50,261.6)};
+  \node[right, font=\footnotesize] at (axis cs:6,1060) {Do6};
+  \node[above right, font=\footnotesize] at (axis cs:27.5,523.3) {Do5};
+  \node[above, font=\footnotesize] at (axis cs:50,275) {Do4};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[grafic, title={Mâna dreaptă: cât se aude (\% din maxim)}, ymin=0, ymax=110, ytick={0,25,50,75,100}]
+  \addplot[titlu, line width=1.5pt, domain=5:40, samples=60] {100*10^(-30*(x-5)/35/20)};
+  \addplot[titlu, line width=1.5pt] coordinates {(40,0) (50,0)};
+  \node[right, font=\footnotesize] at (axis cs:6,101) {0 dB};
+  \node[above, font=\footnotesize] at (axis cs:36,6) {$-$30 dB};
+  \node[above, font=\footnotesize] at (axis cs:47,0.5) {liniște};
+\end{axis}
+\end{tikzpicture}
+\caption{Nota și volumul, după distanța mâinii}
+\label{fig:grafice}
+\end{figure}
+
+\sub{Cum se cântă}
+
+\begin{itemize}
+  \item \textbf{Mâna stângă}, între 5 și 50\,cm deasupra senzorului: nota. Cu cât coborâți mâna, cu atât nota e mai înaltă.
+  \item \textbf{Mâna dreaptă}, între 5 și 40\,cm: volumul. Cu cât coborâți mâna, cu atât se aude mai tare.
+  \item \textbf{Rotiți encoderul}: se schimbă volumul maxim.
+  \item \textbf{Matricea}: coloana aprinsă arată nota, iar înălțimea ei, volumul.
+  \item \textbf{Apăsați encoderul}: treceți din modul CONT (sunetul alunecă) în modul NOTE (se aud doar note exacte) și înapoi.
+\end{itemize}
+
+Pe LCD, primul rând arată nota și frecvența. Al doilea arată, de exemplu, \texttt{Vol 20/40\%~~CONT}: acum se aude 20\%, iar maximul ales este 40\%.
+
+În varianta pentru PlatformIO (\cod{src/main.cpp}), la pornire se aprind opt LED-uri în culori diferite. Apoi, fără mâna stângă, matricea se stinge. Dacă doar mâna stângă este deasupra senzorului, un singur LED indică nota. Apropiați și mâna dreaptă pentru a crește volumul și înălțimea barei.
+
+%=====================================================================
+\section{Lucrul cu regiștrii}
+
+Un registru este un loc din microcontroler în care fiecare bit pornește, oprește sau alege ceva. Aici sunt doar regiștrii pe care îi folosim. Imaginile sunt din manualul microcontrolerului (\emph{RA4M1 Group User's Manual: Hardware}, R01UH0887EJ0110).
+
+\sub{Pinii senzorilor}
+
+În manual, pinii au alte nume decât pe placă. Cei patru pini ai senzorilor sunt toți pe portul 1:
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Semnal} & \textbf{Pe placă} & \textbf{În manual} & \textbf{Rol} \\
+\midrule
+Trig, notă & D4 & P106 & ieșire \\
+Trig, volum & D5 & P107 & ieșire \\
+Echo, notă & D2 & P104 & intrarea B a timerului GPT1 (GTIOC1B) \\
+Echo, volum & D3 & P105 & intrarea A a timerului GPT1 (GTIOC1A) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+În \textbf{PDR}, un bit pe 1 face din pin o ieșire. Pentru P106 și P107 punem pe 1 biții 6 și 7.
+
+\registru{pcntr1}{PDR este jumătatea de jos a registrului PCNTR1 (manual, pag. 357)}
+
+\begin{lstlisting}
+R_PORT1->PDR |= (1 << 6) | (1 << 7);   // P106 si P107 sunt iesiri
+\end{lstlisting}
+
+Scriem un 1 în \textbf{POSR} ca să punem pinul pe 1 și un 1 în \textbf{PORR} ca să îl punem pe 0. Ceilalți pini nu se schimbă.
+
+Starea pinilor se citește din \textbf{PIDR}: un bit pe 1 înseamnă că pinul e la 5\,V.
+
+\registru{pcntr2}{PIDR este jumătatea de jos a registrului PCNTR2 (manual, pag. 358)}
+
+\begin{lstlisting}
+if (R_PORT1->PIDR & (1 << 4)) { ... }   // Echo de la senzorul de nota e pe 1
+\end{lstlisting}
+
+\registru{pcntr3}{PORR este sus, POSR este jos (manual, pag. 359)}
+
+\begin{lstlisting}
+R_PORT1->POSR = 1 << 6;   // Trig = 1
+R_PORT1->PORR = 1 << 6;   // Trig = 0
+\end{lstlisting}
+
+Pinii Echo îi legăm la timer, ca să îi urmărească el. În \textbf{PmnPFS}, bitul PMR pe 1 dă pinul unui periferic, iar PSEL alege care. Din tabelul de mai jos, pentru timerul GPT1 trebuie 3 (00011).
+
+\registru{pmnpfs}{Registrul PmnPFS (manual, pag. 361)}
+\registru{psel}{Ultimul rând: cu 00011, P104 devine GTIOC1B și P105 devine GTIOC1A (manual, pag. 370)}
+
+\begin{lstlisting}
+R_PFS->PORT[1].PIN[4].PmnPFS = (3 << R_PFS_PORT_PIN_PmnPFS_PSEL_Pos) | (1 << R_PFS_PORT_PIN_PmnPFS_PMR_Pos);
+\end{lstlisting}
+
+PmnPFS este protejat la scriere. Protecția se scoate din \textbf{PWPR}, în doi pași: întâi B0WI pe 0, apoi PFSWE pe 1. La sfârșit o punem la loc.
+
+\registru{pwpr}{Registrul PWPR (manual, pag. 363)}
+
+\begin{lstlisting}
+R_PMISC->PWPR = 0;                             // B0WI = 0
+R_PMISC->PWPR = 1 << R_PMISC_PWPR_PFSWE_Pos;   // PFSWE = 1: se poate scrie in PmnPFS
+// ... aici configuram pinii ...
+R_PMISC->PWPR = 0;
+R_PMISC->PWPR = 1 << R_PMISC_PWPR_B0WI_Pos;    // protejat la loc
+\end{lstlisting}
+
+\sub{Timerul GPT1}
+
+La pornirea plăcii, timerul este oprit ca să nu consume curent. Îl pornim din \textbf{MSTPCRD}, punând pe 0 bitul 5.
+
+\registru{mstpcrd}{Registrul MSTPCRD (manual, pag. 177)}
+
+\begin{lstlisting}
+R_MSTP->MSTPCRD &= ~(1 << R_MSTP_MSTPCRD_MSTPD5_Pos);
+\end{lstlisting}
+
+\textbf{GTCR} spune cum numără. Cu toți biții pe 0, numără de la 0 până la capăt și o ia de la început, cu viteza maximă, 48 de milioane de tacți pe secundă. Bitul CST îl pornește, așa că îl punem pe 1 abia la final. În \textbf{GTUDDTYC}, valoarea 1 înseamnă că numără în sus.
+
+\registru{gtcr}{Registrul GTCR (manual, pag. 417)}
+
+\begin{lstlisting}
+R_GPT1->GTCR = 0;       // oprit, cu viteza maxima
+R_GPT1->GTUDDTYC = 1;   // numara in sus
+// ... restul setarilor ...
+R_GPT1->GTCR |= 1 << R_GPT0_GTCR_CST_Pos;   // start
+\end{lstlisting}
+
+\textbf{GTPR} spune până la cât numără. Vrem să o ia de la capăt la fiecare 15\,ms:
+\[
+  48\,000\,000\ \text{tacți pe secundă} \cdot 0{,}015\ \text{secunde} = 720\,000\ \text{tacți}
+\]
+Numără și 0, deci scriem cu unul mai puțin.
+
+\registru{gtpr}{Registrul GTPR (manual, pag. 431)}
+
+\begin{lstlisting}
+R_GPT1->GTPR = 720000 - 1;   // numara 0, 1, 2 ... 719 999
+\end{lstlisting}
+
+Timerul poate nota singur momentul exact în care se schimbă un pin, fără ajutorul programului (în manual, \emph{input capture}). \textbf{GTICBSR} spune când să noteze. Biții 12--15 înseamnă „când se schimbă GTIOC1B”, deci îi punem pe toți pe 1, adică 0xF000. Momentul ajunge în GTCCRB. Pentru celălalt senzor este \textbf{GTICASR}, cu biții 8--11, adică 0x0F00.
+
+\registru{gticbsr}{Registrul GTICBSR (manual, pag. 414)}
+
+\begin{lstlisting}
+R_GPT1->GTICASR = 0x0F00;   // senzorul de volum: momentul ajunge in GTCCRA
+R_GPT1->GTICBSR = 0xF000;   // senzorul de nota:  momentul ajunge in GTCCRB
+\end{lstlisting}
+
+În \textbf{GTIOR} pornim filtrele de zgomot (NFAEN și NFBEN), ca timerul să nu ia în seamă impulsurile foarte scurte.
+
+\registru{gtior}{Registrul GTIOR (manual, pag. 420)}
+
+\begin{lstlisting}
+R_GPT1->GTIOR = (1 << R_GPT0_GTIOR_NFAEN_Pos) | (1 << R_GPT0_GTIOR_NFBEN_Pos);
+\end{lstlisting}
+
+\sub{Întreruperile}
+
+La o întrerupere, procesorul lasă programul principal, rulează funcția legată de acel eveniment și apoi continuă de unde a rămas. În \textbf{IELSR}, bitul IR arată că există o cerere. Funcția trebuie să îl pună pe 0, altfel este chemată la nesfârșit.
+
+\registru{ielsr}{Registrul IELSR (manual, pag. 235)}
+
+\begin{lstlisting}
+R_ICU->IELSR[intrerupereEcouNota] &= ~R_ICU_IELSR_IR_Msk;   // cererea a fost rezolvata
+\end{lstlisting}
+
+Când vin mai multe odată, trece prima cea cu numărul mai mic. Sunetul e primul, pentru că orice întârziere s-ar auzi.
+
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{Prioritate} & \textbf{Ce} & \textbf{Când} & \textbf{Funcția} \\
+\midrule
+2 & sunetul & de 48\,000 de ori pe secundă & \cod{punctNou()} \\
+3 & ecoul & când se schimbă Echo & \cod{laEcouNota()}, \cod{laEcouVolum()} \\
+4 & măsurarea & la fiecare 15\,ms & \cod{laPasMasurare()} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\Needspace{14\baselineskip}
+\sub{Cum măsurăm distanța}
+
+De fiecare dată când timerul o ia de la 0, pornim un senzor: o dată pe cel de notă, o dată pe cel de volum. Dacă ar porni amândoi odată, unul ar putea auzi ecoul celuilalt.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=0.4cm, y=1cm, semithick]
+  \foreach \y/\t in {3.9/Timerul, 2.9/Trig notă (D4), 2.0/Echo notă (D2), 1.1/Trig volum (D5), 0.2/Echo volum (D3)}
+    \node[left, eti] at (-0.4,\y+0.25) {\t};
+  \draw[titlu, thick] (0,3.9) -- (15,4.7) -- (15,3.9) -- (30,4.7) -- (30,3.9) -- (32,4.01);
+  \draw (0,2.9) -- (0,3.4) -- (0.35,3.4) -- (0.35,2.9) -- (30,2.9) -- (30,3.4) -- (30.35,3.4) -- (30.35,2.9) -- (32,2.9);
+  \draw (0,1.1) -- (15,1.1) -- (15,1.6) -- (15.35,1.6) -- (15.35,1.1) -- (32,1.1);
+  \draw (0,2.0) -- (2,2.0) -- (2,2.5) -- (6,2.5) -- (6,2.0) -- (32,2.0);
+  \draw (0,0.2) -- (17,0.2) -- (17,0.7) -- (19.5,0.7) -- (19.5,0.2) -- (32,0.2);
+  \foreach \x/\y in {2/2.5, 6/2.5} \draw[dashed, gri, thin] (\x,\y) -- (\x,{3.9+\x*0.8/15});
+  \foreach \x/\y in {17/0.7, 19.5/0.7} \draw[dashed, gri, thin] (\x,\y) -- (\x,{3.9+(\x-15)*0.8/15});
+  \foreach \x/\y in {2/4.007, 6/4.22, 17/4.007, 19.5/4.14} \fill[titlu] (\x,\y) circle (2pt);
+  \draw[{Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}, thin] (2,1.82) -- node[below, eti, inner sep=1.5pt]{durata ecoului} (6,1.82);
+  \foreach \x in {0,15,30} \node[eti, below] at (\x,0.05) {\x\,ms};
+\end{tikzpicture}
+\caption{Punctele albastre sunt momentele notate de timer. Lățimile nu sunt la scară.}
+\end{figure}
+
+Pentru fiecare centimetru, sunetul are nevoie de 58\,µs ca să ajungă la mână și înapoi. Timerul numără 48 de tacți pe microsecundă, deci un centimetru înseamnă $58 \cdot 48 = 2784$ de tacți. Un ecou de 55\,680 de tacți înseamnă $55\,680 : 2784 = 20$\,cm.
+
+\sub{Cum facem sunetul}
+
+Facem o sinusoidă punct cu punct: de 48\,000 de ori pe secundă calculăm valoarea semnalului și o scriem în \textbf{DADR0}. Numărul este între 0 și 4095, pe o scară de la 0 la 5\,V. La capete DAC-ul nu mai ajunge: scoate între 0,35 și aproximativ 4,5\,V (manual, pag. 1380).
+
+\registru{dadr0}{Registrul DADR0 (manual, pag. 1156)}
+
+\begin{lstlisting}
+R_DAC->DADR[0] = valoare;   // 0 .. 4095
+\end{lstlisting}
+
+Poziția pe sinusoidă o ținem într-un număr pe 32 de biți, numit \emph{fază}. La fiecare punct, faza crește cu un \emph{pas}. Când trece de $2^{32}$ revine singură la 0 și începe o undă nouă. Un pas mai mare înseamnă mai multe unde pe secundă, deci o notă mai înaltă:
+\[
+  \text{pas} = \frac{\text{frecvența} \cdot 2^{32}}{48\,000} \qquad\text{Pentru 440 Hz:}\quad \text{pas} \approx 39\,370\,534
+\]
+
+%=====================================================================
+\section{Lucrarea practică a studenților}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}c l >{\raggedright\arraybackslash}X l@{}}
+\toprule
+\textbf{Nr.} & \textbf{Laborator} & \textbf{Ce iese la final} & \textbf{Timp} \\
+\midrule
+1 & LED și buton & un joc care vă măsoară viteza de reacție & 1 h 45 min \\
+2 & Numele pe ecran & numele vostru pe LCD, cu și fără bibliotecă & 1 h 45 min \\
+3 & Encoderul & un seif care se deschide cu un cifru & 1 h 45 min \\
+4 & Senzorul de distanță & senzor de parcare și metru cu ecran & 1 h 45 min \\
+5 & Matricea de LED-uri & o inimă și o bară care urmărește mâna & 1 h 45 min \\
+6 & Cronometrul din microcontroler & distanța măsurată cu un timer, prin regiștri & 2 h \\
+7 & Primul sunet & sirenă, nota La și o melodie & 2 h \\
+8 & Theremin cu o mână & cântați prin aer, după o claviatură de hârtie & 1 h 30 min \\
+9 & Thereminul complet & instrumentul final și un joc & 2 h \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Primele patru laboratoare nu cer experiență cu Arduino. În fiecare laborator, exercițiile se leagă între ele: al doilea adaugă ceva la primul și tot așa. Sunt trei feluri de cod:
+
+\begin{itemize}
+  \item \textbf{Exemplu}: cod complet. Îl încărcați, vedeți ce face și îl schimbați.
+  \item \textbf{Exercițiu}: cod din care am șters câteva linii. În locul lor e un comentariu \cod{// TODO} care spune ce trebuie scris. Programul se poate încărca și necompletat.
+  \item \textbf{De la zero}: doar indicații, pentru cine mai are timp.
+\end{itemize}
+
+Codul complet al fiecărui exercițiu este în capitolul 7, la pagina scrisă sub titlu. Fișierele sunt în folderele \cod{cod/exercitii} și \cod{cod/rezolvari}.
+
+\begin{atentie}Schimbați firele doar cu placa scoasă din USB. Dacă montajul s-a desfăcut între timp, refaceți-l după laboratorul anterior.\end{atentie}
+
+%--------------------------------------------------------------------- 1
+\lab{1}{LED și buton}{1 oră și 45 de minute}{Arduino, encoderul (doar butonul lui), 2 fire, multimetru}
+
+\begin{azi}
+\textbf{Azi} aprindeți un LED cu un buton, întâi cu funcțiile Arduino, apoi direct prin regiștri. La final faceți un joc care vă măsoară reflexele.
+\end{azi}
+
+\parte{Montajul}
+
+LED-ul folosit azi este cel notat cu L, de pe placă. E legat în interiorul plăcii la pinul D13, deci nu trebuie montat. Ca buton folosim butonul encoderului, adică pinul lui SW:
+
+\begin{enumerate}
+  \item Un fir de la SW (encoder) la pinul 7 al plăcii.
+  \item Un fir de la GND (encoder) la unul dintre pinii GND ai plăcii.
+\end{enumerate}
+
+\desen{lab1_montaj}{Montajul pentru laboratorul 1}
+
+\desen{lab1_schema}{Ce se află în spatele pinilor D13 și D7. Cu gri sunt piesele care sunt deja pe placă.}
+
+\textbf{De ce \cod{INPUT_PULLUP}.} Cât timp butonul e liber, D7 nu e legat la nimic și ar citi la întâmplare. \cod{INPUT_PULLUP} pornește rezistorul punctat din schemă, care ține pinul la 5\,V, deci citim 1. Când apăsăm, butonul duce pinul la GND și citim 0.
+
+\exemplu{lab1_exemplu}{Încărcați programul. Apoi faceți LED-ul să clipească de două ori mai repede. Care e cea mai mică pauză la care mai vedeți clipirea?}
+
+\exercitiu{1.1}{Butonul aprinde LED-ul}{lab1_ex1}{LED-ul L trebuie să stea aprins cât țineți butonul apăsat.}{LED-ul L se aprinde cât țineți butonul și se stinge când îl lăsați. Apoi măsurați cu multimetrul tensiunea dintre pinul 7 și GND, o dată cu butonul liber și o dată apăsat. Ce valori vedeți și de ce?}
+
+\Needspace{16\baselineskip}
+La 1.2 numărăm apăsările. Ca o apăsare lungă să nu fie numărată de mai multe ori, programul compară starea de acum a butonului cu cea de data trecută:
+
+\desen{lab1_numarare}{Cum numără programul apăsările}
+
+\exercitiu{1.2}{Numărăm apăsările}{lab1_ex2}{Deschideți Serial Monitor ca să vedeți numărul.}{La fiecare apăsare apare în Serial Monitor următorul număr: 1, 2, 3 și așa mai departe. O apăsare lungă se numără o singură dată.}
+
+\exercitiu{1.3}{Același lucru, prin regiștri}{lab1_ex3}{În manual, pinii D13 și D7 se cheamă P102 și P112, adică bitul 2 și bitul 12 din portul 1. În loc de \cod{digitalWrite()} și \cod{digitalRead()} folosim direct regiștrii portului: PDR, PIDR, POSR și PORR, descriși în capitolul 5.}{Totul merge exact ca la 1.1.}
+
+\dezero{1.4}{Cât de repede reacționați?}{LED-ul se aprinde după un timp pe care nu îl puteți ghici. Apăsați cât de repede puteți, iar Serial Monitor vă arată timpul în milisecunde. Cine are cel mai bun timp din grupă?
+\begin{itemize}
+  \item \cod{random(2000, 6000)} dă un număr la întâmplare, bun pentru \cod{delay()}.
+  \item \cod{millis()} spune câte milisecunde au trecut de la pornire. Scădeți două valori și aveți durata.
+  \item Programul poate aștepta apăsarea cu un \cod{while} gol.
+\end{itemize}}
+
+\desen{lab1_reflexe}{Schema logică a jocului}
+
+%--------------------------------------------------------------------- 2
+\lab{2}{Numele pe ecran}{1 oră și 45 de minute}{Arduino, LCD cu modul I2C, encoderul (doar butonul lui), fire}
+
+\begin{azi}
+\textbf{Azi} scrieți numele pe LCD și numărați apăsările butonului. Apoi aflați ce trimite biblioteca pe fire și trimiteți voi literele, fără ea.
+\end{azi}
+
+\parte{Montajul}
+
+Butonul rămâne legat ca în laboratorul 1. Adăugați LCD-ul, cu patru fire de la modulul din spatele lui:
+
+\begin{enumerate}
+  \item VCC la pinul 5V al plăcii, GND la un pin GND.
+  \item SDA la A4, SCL la A5.
+\end{enumerate}
+
+\desen{lab2_schema}{Schema pentru laboratorul 2}
+
+I2C are nevoie de câte un rezistor de la SDA și de la SCL spre 5\,V. Modulul de pe spatele LCD-ului le are deja, deci nu mai punem altele.
+
+\exemplu{lab2_exemplu}{Scrieți altceva în loc de „Salut!”. Literele ă, â, î, ș, ț nu merg, pentru că LCD-ul nu le are.}
+
+\begin{indiciu}Dacă ecranul e aprins, dar gol, rotiți șurubul de pe modulul din spate. Dacă tot nu apare nimic, schimbați \cod{0x27} cu \cod{0x3F}.\end{indiciu}
+
+\Needspace{14\baselineskip}
+Ecranul are 2 rânduri a câte 16 litere. \cod{lcd.setCursor(coloana, rândul)} alege unde începe textul, iar numărătoarea pornește de la 0:
+
+\desen{lab2_ecran}{Coloanele și rândurile LCD-ului}
+
+\exercitiu{2.1}{Numele vostru și secundele}{lab2_ex1}{Sus stă numele, jos trec secundele.}{Sus apare numele vostru, iar jos secundele cresc cu câte una. După ce merge, așezați numele la mijlocul rândului.}
+
+\exercitiu{2.2}{Adăugăm butonul}{lab2_ex2}{În loc de secunde, jos apare de câte ori ați apăsat butonul.}{Jos apare „Apasari: 1”, apoi 2, 3 și așa mai departe.}
+
+\parte{Ce trimite biblioteca pe fire}
+
+Modulul din spatele LCD-ului primește prin I2C câte un octet. Fiecare bit din octet aprinde sau stinge un pin al LCD-ului. Doar 4 biți sunt pentru literă, așa că o literă pleacă în două jumătăți. LCD-ul citește jumătatea în clipa în care EN trece din 1 în 0, deci fiecare jumătate se trimite de trei ori:
+
+\desen{lab2_octet}{Cum pleacă prima jumătate din litera S}
+
+\textbf{Mesajul secret.} Pe fire au trecut octeții de mai jos. Ce a apărut pe ecran? Vă trebuie un tabel ASCII.
+
+\begin{lstlisting}[language={}]
+59 5D 59  39 3D 39      49 4D 49  99 9D 99      49 4D 49  F9 FD F9
+\end{lstlisting}
+
+\exercitiu{2.3}{Fără biblioteca LCD-ului}{lab2_ex3}{Acum trimitem noi octeții, ca în figura de mai sus. Până completați ambele locuri, pe ecran rămâne textul vechi de la 2.2.}{Sus apare „Buna ziua!”, iar jos „trimis de noi”.}
+
+\dezero{2.4}{Numele se plimbă}{Numele merge spre dreapta, ajunge la margine, se întoarce și tot așa.
+\begin{itemize}
+  \item Țineți poziția într-o variabilă și ștergeți ecranul cu \cod{lcd.clear()} înainte de fiecare scriere.
+  \item Altă variabilă ține direcția: 1 sau $-1$.
+  \item Un nume de 3 litere poate porni cel mult din coloana 13. Cât este pentru numele vostru?
+\end{itemize}}
+
+%--------------------------------------------------------------------- 3
+\lab{3}{Encoderul}{1 oră și 45 de minute}{Arduino, encoderul, fire}
+
+\begin{azi}
+\textbf{Azi} citiți encoderul: rotirea schimbă un volum între 0 și 100, iar apăsarea schimbă modul. La final faceți un seif cu cifru.
+\end{azi}
+
+\parte{Montajul}
+
+\desen{lab3_schema}{Schema pentru laboratorul 3}
+
+LCD-ul nu e necesar azi, îl puteți scoate. La encoder, pe lângă SW și GND, legați și CLK la D8, DT la D9, iar + la pinul 5V. CLK trebuie să fie la D8, pentru că pe UNO R4 pinul D9 nu poate da întreruperi. Rezistoare nu punem: folosim \cod{INPUT_PULLUP}, ca la buton.
+
+\exemplu{lab3_exemplu}{Rotiți foarte încet, cu un singur clic, și uitați-vă în Serial Monitor. Ce se schimbă primul, CLK sau DT? Dar în sensul celălalt?}
+
+\desen{lab3_semnale}{Semnalele encoderului în cele două sensuri}
+
+\exercitiu{3.1}{Rotirea schimbă volumul}{lab3_ex1}{Ca să nu pierdem clicuri, cerem o întrerupere: de fiecare dată când se schimbă CLK, placa lasă \cod{loop()} și cheamă \cod{laSchimbareCLK()}. O variabilă schimbată acolo se declară \cod{volatile}.}{La fiecare clic, volumul din Serial Monitor crește sau scade cu 5 și nu trece de 0 sau de 100.}
+
+\exercitiu{3.2}{Adăugăm butonul}{lab3_ex2}{Apăsarea schimbă modul, ca la thereminul final.}{La fiecare apăsare, modul scris după volum trece din CONT în NOTE și înapoi. Apoi puneți \cod{PAUZA_BUTON_MS = 0} și apăsați de 20 de ori. De câte ori se schimbă modul?}
+
+\exercitiu{3.3}{Encoderul, prin regiștri}{lab3_ex3}{\cod{digitalRead()} citește pinii pe rând, iar între timp encoderul se poate mișca. Registrul PIDR îi dă pe toți odată. D8 este P304 și D9 este P303, deci ne trebuie bitul 4 și bitul 3 din portul 3.}{Totul merge ca la 3.2.}
+
+\dezero{3.4}{Seiful}{Alegeți un cifru din trei numere, de exemplu 35, 70, 15. Cine vrea să deschidă seiful rotește până la primul număr și apasă, apoi la al doilea și apasă, apoi la al treilea. Dați-l altei echipe să încerce.
+\begin{itemize}
+  \item Porniți de la programul 3.2. Volumul este chiar numărul ales.
+  \item Starea seifului e doar un număr: câte numere din cifru au fost nimerite până acum.
+  \item Puneți cifrul într-un vector.
+\end{itemize}}
+
+\desen{lab3_seif}{Stările seifului}
+
+%--------------------------------------------------------------------- 4
+\lab{4}{Senzorul de distanță}{1 oră și 45 de minute}{Arduino, breadboard, un senzor HC-SR04, LCD-ul, fire, o riglă, o carte}
+
+\begin{azi}
+\textbf{Azi} măsurați distanța până la mână cu ultrasunete. Faceți un senzor de parcare și un metru cu ecran.
+\end{azi}
+
+\parte{Montajul}
+
+Encoderul îl puteți scoate. Senzorul și, de la exercițiul 4.3, LCD-ul au nevoie amândouă de 5\,V, dar placa are un singur pin 5V. De aceea folosim breadboard-ul: liniile lungi de pe margine sunt legate pe toată lungimea, deci din linia roșie pot lua 5\,V mai multe piese.
+
+\begin{enumerate}
+  \item 5V de la placă merge la linia roșie (+) a breadboard-ului, iar GND la linia albastră (−).
+  \item Senzorul stă cu fața în sus. VCC lui merge la linia roșie, GND la linia albastră.
+  \item Trig merge la D4, Echo la D2.
+  \item La exercițiul 4.3 adăugați LCD-ul: VCC la linia roșie, GND la linia albastră, SDA la A4, SCL la A5.
+\end{enumerate}
+
+\desen{lab4_sine}{Cum iau mai multe piese 5\,V și GND de pe breadboard}
+
+\desen{lab4_schema}{Senzorul legat la placă. LED-ul L e deja pe placă, nu trebuie legat.}
+
+Echo scoate 5\,V, iar pinii de pe UNO R4 suportă 5\,V, deci îl legăm direct.
+
+\parte{Cum măsoară senzorul}
+
+La un impuls scurt pe Trig, senzorul trimite ultrasunete și ține Echo pe 1 până se întoarce ecoul. Sunetul are nevoie de 58\,µs pentru fiecare centimetru, dus și întors:
+
+\desen{lab4_ecou}{Ce se întâmplă pe pinii senzorului la o măsurare}
+
+\exercitiu{4.1}{Distanța în Serial Monitor}{lab4_ex1}{\cod{pulseIn()} măsoară cât timp stă un pin pe 1.}{Distanța până la mână, în centimetri, de cinci ori pe secundă. Când nu e nimic în apropiere, apare 100.}
+
+\parte{Cât de precis este?}
+
+\begin{enumerate}
+  \item Țineți o carte la 5, 10, 15 \dots\ 50\,cm deasupra senzorului, măsurând cu rigla, și treceți în tabel ce arată Serial Monitor. Unde greșește cel mai mult?
+  \item Calculați cu formula din capitolul 4 ce frecvență ar cânta thereminul la fiecare distanță de pe riglă. Crește frecvența cu același număr de hertzi la fiecare 5\,cm?
+\end{enumerate}
+
+\begin{center}\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Rigla (cm) & 5 & 10 & 15 & 20 & 25 & 30 & 35 & 40 & 45 & 50 \\
+\midrule
+Serial Monitor (cm) & & & & & & & & & & \\
+Frecvența (Hz) & & & & & & & & & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\exercitiu{4.2}{Senzorul de parcare}{lab4_ex2}{La programul de la 4.1 adăugăm LED-ul de pe placă, cel notat cu L.}{LED-ul L clipește rar când mâna e departe și tot mai des când se apropie.}
+
+\exercitiu{4.3}{Metru cu ecran}{lab4_ex3}{Legați și LCD-ul, ca la pasul 4 al montajului.}{Sus apare distanța, iar jos o bară care se lungește când mâna se îndepărtează.}
+
+Programul final nu folosește \cod{pulseIn()}, pentru că ea ține placa pe loc cât așteaptă ecoul. În laboratorul 6 facem aceeași măsurare prin regiștri.
+
+%--------------------------------------------------------------------- 5
+\lab{5}{Matricea de LED-uri}{1 oră și 45 de minute}{Arduino, breadboard, matricea WS2812B 8×8, un senzor HC-SR04, fire}
+
+\begin{azi}
+\textbf{Azi} aprindeți matricea de LED-uri: aflați în ce ordine sunt legate LED-urile, desenați o inimă și faceți o bară care urmărește mâna. În thereminul final, matricea arată nota și volumul.
+\end{azi}
+
+\parte{Montajul}
+
+Senzorul rămâne legat ca în laboratorul 4 (figura~\ref{fig:lab4_schema}), cu 5\,V și GND de pe breadboard. Matricea are două grupuri de pini: unul cu DIN, pe unde intră datele, și unul cu DOUT, pe unde ar ieși spre o altă matrice. O legăm pe partea cu DIN:
+
+\begin{enumerate}
+  \item DIN la D6.
+  \item 5V la linia roșie, GND la linia albastră.
+\end{enumerate}
+
+\desen{lab5_schema}{Schema pentru laboratorul 5}
+
+\begin{atentie}Toate cele 64 de LED-uri aprinse în alb, la lumină maximă, ar trage aproape 4\,A, mult peste ce poate da portul USB. De aceea programele pun luminozitatea la 20 din 255.\end{atentie}
+
+\parte{Cum primesc LED-urile culorile}
+
+Fiecare LED are în el un mic circuit. Placa trimite pe un singur fir câte 24 de biți pentru fiecare LED: 8 pentru verde, 8 pentru roșu și 8 pentru albastru. Primul LED își păstrează primii 24 de biți și îi dă pe ceilalți mai departe. Biblioteca \cod{Adafruit_NeoPixel} se ocupă de toate acestea: noi alegem culorile și chemăm \cod{show()}.
+
+\desen{lab5_lant}{Cum ajung culorile la fiecare LED}
+
+\exemplu{lab5_exemplu}{Uitați-vă în ce ordine se aprind LED-urile. Unde e LED-ul 0? Așezați matricea astfel încât LED-ul 0 să fie jos, în stânga.}
+
+\begin{indiciu}Dacă după fiecare rând LED-urile o iau înapoi, în zigzag, la exercițiile următoare funcția \cod{pozitie()} devine:\\
+\texttt{return rand \% 2 == 0 ? rand * 8 + coloana : rand * 8 + 7 - coloana;}\end{indiciu}
+
+\Needspace{16\baselineskip}
+Dacă LED-urile merg rând după rând, numărul fiecăruia se calculează din coloană și rând:
+
+\desen{lab5_grila}{Numerele LED-urilor, cu LED-ul 0 jos, în stânga}
+
+\exercitiu{5.1}{O inimă pe matrice}{lab5_ex1}{Desenul e în vectorul \cod{INIMA}: fiecare octet e un rând, de sus în jos, iar fiecare bit de 1 e un LED aprins. Bitul din stânga e coloana 0.}{O inimă roșie, cu vârful în jos.}
+
+\exercitiu{5.2}{Bara care urmărește mâna}{lab5_ex2}{Distanța o citim ca la 4.1. Cu cât mâna e mai aproape, cu atât se aprind mai multe rânduri, de jos în sus.}{Cu mâna la 50\,cm, matricea e stinsă, iar la 5\,cm e plină. Culoarea trece din verde în roșu spre vârf.}
+
+\dezero{5.3}{Inima care bate}{Inima de la 5.1 bate mai repede când mâna se apropie de senzor.
+\begin{itemize}
+  \item Desenați și o inimă mai mică, tot din 8 octeți.
+  \item O bătaie: inima mare cam 150\,ms, apoi cea mică.
+  \item Pauza dintre bătăi crește odată cu distanța.
+\end{itemize}}
+
+%--------------------------------------------------------------------- 6
+\lab{6}{Cronometrul din microcontroler}{2 ore}{montajul cu senzorul din laboratorul 4}
+
+\begin{azi}
+\textbf{Azi} lăsați timerul GPT1 să pornească măsurarea și să cronometreze ecoul. Programul nu mai stă să aștepte: timerul lucrează singur și îl anunță prin întreruperi.
+\end{azi}
+
+Montajul rămâne cel din figura~\ref{fig:lab4_schema}. LCD-ul și matricea nu mai sunt necesare. Regiștrii folosiți aici sunt explicați în capitolul 5.
+
+\exemplu{lab6_exemplu}{Cu cât crește numărul între două afișări și de ce? După cât timp revine la 0? Schimbați \cod{GTPR} ca să revină de două ori pe secundă.}
+
+\exercitiu{6.1}{Timerul pornește măsurarea}{lab6_ex1}{Timerul cheamă \cod{laMasurare()} la fiecare 30\,ms, iar ea trimite impulsul pe Trig. Ecoul îl măsurăm deocamdată tot cu \cod{pulseIn()}.}{Distanțele apar ca la 4.1. Diferența nu se vede, dar acum impulsul Trig vine de la timer, nu din \cod{loop()}.}
+
+\parte{Calculați înainte}
+
+Timerul numără 48 de tacți pe microsecundă, iar un centimetru înseamnă 58\,µs. Completați tabelul, ca să știți la ce să vă așteptați:
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Distanța & 10 cm & 20 cm & 50 cm \\
+\midrule
+Durata ecoului (µs) & & & \\
+Tacți numărați de timer & & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\Needspace{20\baselineskip}
+La 6.2 renunțăm la \cod{pulseIn()}. Pinul Echo intră direct în timer, care notează singur momentul în care se schimbă. Iată cine pe cine anunță, la o măsurare:
+
+\desen{lab6_secventa}{O măsurare la exercițiul 6.2}
+
+\exercitiu{6.2}{Timerul măsoară și ecoul}{lab6_ex2}{Completați locurile din diagrama de mai sus.}{Distanțele apar ca la 6.1.}
+
+\parte{Găsiți greșeala}
+
+Trei colegi au ținut mâna la exact 20\,cm. Primul vede 960\,cm, al doilea vede 40\,cm, iar al treilea, cu codul corect, vede numai \texttt{-{}-{}-}. Fiecare a făcut o singură greșeală. Care?
+
+\dezero{6.3}{Cine ține mâna mai nemișcată?}{Țineți mâna deasupra senzorului 5 secunde. Programul vă spune cu câți centimetri v-ați mișcat.
+\begin{itemize}
+  \item Porniți de la programul 6.2 și schimbați doar \cod{loop()}.
+  \item Țineți minte cea mai mică și cea mai mare distanță. Diferența lor este scorul.
+  \item Nu luați în seamă distanțele de peste 50\,cm: acolo senzorul a ratat mâna.
+\end{itemize}}
+
+%--------------------------------------------------------------------- 7
+\lab{7}{Primul sunet}{2 ore}{Arduino, breadboard, amplificatorul, difuzorul, alimentatorul de 12\,V, rezistoare de 10\,kΩ și 1\,kΩ, multimetru, fire}
+
+\begin{azi}
+\textbf{Azi} legați amplificatorul și difuzorul. Cântați o sirenă cu o bibliotecă, apoi faceți singuri sunetul, punct cu punct, ca în programul final.
+\end{azi}
+
+\parte{Montajul}
+
+\desen{lab7_schema}{Schema pentru laboratorul 7. Cu albastru: ce arată multimetrul la exercițiul 7.2.}
+
+\begin{enumerate}
+  \item Verificați cu multimetrul care fir al alimentatorului este plusul, fără să se atingă firele între ele. Apoi \textbf{scoateți-l din priză} și țineți-l așa până la pasul 6.
+  \item Un fir merge de la A0 la un rând gol. De acolo, rezistorul de 10\,kΩ (maro, negru, portocaliu) merge la alt rând gol. În al doilea rând intră și un picior al celui de 1\,kΩ și firul spre IN. Celălalt picior al celui de 1\,kΩ merge la GND.
+  \item Amplificatorul are doi pini GND. Cel de lângă IN merge la GND de la Arduino, celălalt la minusul alimentatorului. Pinii se citesc de pe spatele modulului.
+  \item Plusul de 12\,V intră într-un rând gol, departe de restul, și de acolo merge doar la VCC.
+  \item Difuzorul se leagă doar la clema albastră a amplificatorului.
+  \item Dați volumul amplificatorului la minim și puneți un coleg să verifice firele. Conectați întâi cablul USB, apoi alimentatorul. La oprire, invers.
+\end{enumerate}
+
+\begin{atentie}Cei 12\,V nu au voie să ajungă pe linia roșie a breadboard-ului sau la vreun pin al plăcii Arduino. Placa s-ar arde.\end{atentie}
+
+\desen{lab7_breadboard}{Cum stau rezistoarele și firele de 12\,V pe breadboard}
+
+Pe breadboard, cele 5 găuri dintr-un rând scurt sunt legate între ele. Două piese se leagă dacă au câte un picior în același rând.
+
+\textbf{De ce două rezistoare.} A0 scoate până la 5\,V, mult prea mult pentru intrarea amplificatorului. Cele două rezistoare formează un divizor, iar la IN ajunge doar partea de pe cel mic:
+\[
+  5\,\text{V} \cdot \frac{1\,\text{kΩ}}{10\,\text{kΩ} + 1\,\text{kΩ}} \approx 0{,}45\,\text{V}
+\]
+Contează raportul, dar și valorile. Cu 100\,Ω și 10\,Ω am obține tot 0,45\,V, însă prin pin ar trece 5\,V : 110\,Ω = 45\,mA, mult prea mult pentru pin. Manualul recomandă la A0 cel puțin 30\,kΩ, dar montajul nostru merge și cu 11\,kΩ.
+
+\exemplu{lab7_exemplu}{Creșteți încet volumul amplificatorului. Ce se aude dacă puneți 880 în loc de 440?}
+
+\exercitiu{7.1}{Sirena}{lab7_ex1}{Aceeași bibliotecă, dar frecvența urcă și coboară la nesfârșit.}{Sunetul urcă și coboară, ca o sirenă.}
+
+\parte{Cum facem singuri sunetul}
+
+Biblioteca nu trece lin de la o notă la alta, cum face un theremin. De aceea, de 48\,000 de ori pe secundă, calculăm noi următorul punct al sinusoidei și îl scriem în registrul DAC-ului. Ce se schimbă de la o notă la alta e doar cât de repede înaintăm prin sinusoidă, adică \cod{pas} (capitolul 5).
+
+\desen{lab7_puncte}{Sinusoida scrisă punct cu punct. În realitate, la nota La sunt cam 109 puncte pe o undă.}
+
+\exercitiu{7.2}{Nota La, fără bibliotecă}{lab7_ex2}{Funcția \cod{punctNou()} e chemată de timer pentru fiecare punct.}{Se aude nota La, la fel ca la exemplu.}
+
+\textbf{Verificați divizorul.} Puneți \cod{AMPLITUDINE = 0}. Nu se mai aude nimic, iar A0 rămâne la 2,5\,V. Măsurați cu multimetrul tensiunea la A0, apoi la IN. De câte ori e mai mică la IN?
+
+\textbf{Ghiciți, apoi încercați.} Nota rămâne aceeași dacă desenați altă formă? Puneți pe rând, în locul liniei cu \cod{sinf()} din \cod{setup()}:
+
+\begin{lstlisting}
+sinus[i] = (i < 128) ? 1000 : -1000;   // patrat
+sinus[i] = i * 2000 / 255 - 1000;      // dinte de fierastrau
+\end{lstlisting}
+
+\dezero{7.3}{Cutia muzicală}{Arduino cântă începutul de la „Frate Ioane”: Do Re Mi Do, Do Re Mi Do, Mi Fa Sol, Mi Fa Sol.
+\begin{itemize}
+  \item Do = 261,63\,Hz, Re = 293,66, Mi = 329,63, Fa = 349,23, Sol = 392.
+  \item Porniți de la programul 7.2. Puneți melodia într-un vector și parcurgeți-l în \cod{loop()}. Nota se schimbă din \cod{pas}.
+  \item Lăsați o pauză scurtă între note, altfel două note la fel se aud ca una singură.
+\end{itemize}}
+
+%--------------------------------------------------------------------- 8
+\lab{8}{Theremin cu o mână}{1 oră și 30 de minute}{montajele din laboratoarele 6 și 7, o fâșie de hârtie de 50\,cm}
+
+\begin{azi}
+\textbf{Azi} legați senzorul de sunet: distanța mâinii alege nota. Faceți și o claviatură de hârtie, ca să nimeriți notele.
+\end{azi}
+
+Montajul este senzorul din figura~\ref{fig:lab4_schema} și sunetul din figura~\ref{fig:lab7_schema}, puse împreună. Nu se schimbă niciun fir.
+
+\Needspace{22\baselineskip}
+În \cod{loop()}, programul se uită dacă a venit un ecou nou și, dacă mâna e mai aproape de 50\,cm, schimbă nota. Dacă mâna lipsește de 200\,ms, se face liniște:
+
+\desen{lab8_bucla}{Ce face \cod{loop()} la exercițiul 8.1}
+
+\exercitiu[firstline=131]{8.1}{Distanța alege nota}{lab8_ex1}{Fișierul conține deja senzorul de la 6.2 și sunetul de la 7.2. Mai jos este partea nouă, care le leagă. Formula frecvenței este în capitolul 4.}{Când apropiați mâna, nota urcă. Când o luați, după o clipă se face liniște. Apoi puneți \cod{1.0} în loc de \cod{0.3}, apoi \cod{0.02}. Ce se schimbă?}
+
+\parte{Claviatura de hârtie}
+
+E greu să nimerești nota prin aer, așa că faceți o claviatură. Cele două octave (24 de semitonuri) se întind pe 45\,cm, deci un semiton are 45 : 24 = 1,875\,cm. Primul Do este la 50\,cm, iar notele urcă spre senzor:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Nota & Do & Re & Mi & Fa & Sol & La & Si & Do \\
+\midrule
+Semitonuri de la primul Do & 0 & 2 & 4 & 5 & 7 & 9 & 11 & 12 \\
+Distanța (cm) & 50 & 46,2 & & & & & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Completați tabelul, însemnați notele pe hârtie și lipiți fâșia în picioare, lângă senzor. Cântați o melodie. Colegii o recunosc?
+
+\desen{lab8_claviatura}{Cum arată claviatura}
+
+\exercitiu[linerange={141-148}]{8.2}{Doar note exacte}{lab8_ex2}{La programul 8.1 se schimbă o singură funcție, cea de mai jos.}{Nota nu mai alunecă, ci sare de la un semiton la altul. Pe claviatura de hârtie, notele se nimeresc mai ușor.}
+
+%--------------------------------------------------------------------- 9
+\lab{9}{Thereminul complet}{2 ore}{toate piesele}
+
+\begin{azi}
+\textbf{Azi} puneți totul împreună: a doua mână dă volumul, encoderul alege volumul maxim și modul, LCD-ul arată nota, iar matricea arată nota și volumul ca o bară.
+\end{azi}
+
+\parte{Montajul}
+
+Porniți de la montajul din laboratorul 8, cu USB-ul și alimentatorul scoase, și adăugați piesele de mai jos. Schema întreagă este în figura~\ref{fig:schema}, din capitolul 4.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Piesa} & \textbf{Pini} & \textbf{Arduino} \\
+\midrule
+Al doilea HC-SR04 & Trig / Echo & D5 / D3 \\
+LCD & SDA / SCL & A4 / A5 \\
+Encoder & CLK / DT / SW & D8 / D9 / D7 \\
+Matricea & DIN & D6 \\
+Toate & VCC sau + / GND & linia roșie / linia albastră \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Puneți senzorii la cel puțin 30\,cm unul de altul, altfel unul vede mâna celuilalt.
+
+\parte{Când e o mână deasupra?}
+
+Senzorul mai ratează câte un ecou, mai ales când mâna se mișcă. Dacă sunetul s-ar opri la fiecare ratare, ar sughița. De aceea programul așteaptă mai multe ratări la rând înainte să facă liniște:
+
+\desen{lab9_mana}{Stările unui senzor în programul final}
+
+Programul are peste 400 de linii, așa că aici sunt doar funcțiile din care lipsește ceva. Deschideți fișierul și căutați \cod{TODO} cu Ctrl+F.
+
+\titluex{9.1}{Senzorul de volum și LCD-ul}{lab9_ex1}
+
+\begin{itemize}
+  \item după \cod{TODO 1}, LCD-ul arată nota când țineți mâna stângă deasupra senzorului;
+  \item după \cod{TODO 2} și \cod{TODO 3}, merge și senzorul de volum, deci se aude sunetul cu ambele mâini deasupra senzorilor;
+  \item după \cod{TODO 4}, mâna dreaptă schimbă volumul.
+\end{itemize}
+
+\begin{lstlisting}
+void afiseaza() {
+  // ...
+  // TODO 1: scrieti rand1 si rand2 pe cele doua randuri ale LCD-ului
+  // ...
+}
+
+void laEcouVolum() {
+  R_ICU->IELSR[intrerupereEcouVolum] &= ~R_ICU_IELSR_IR_Msk;
+  // TODO 2: trimiteti la ecouPrins() momentul notat in GTCCRA, pentru senzorVolum (ca in laEcouNota)
+}
+
+bool pornesteSenzorii() {
+  // ...
+  // TODO 3: cereti in GTICASR sa se noteze momentul cand se schimba Echo de la volum (bitii 8..11)
+  // ...
+}
+
+float fractieVolumPentruDistanta(float d) {
+  // ...
+  float db = 0;  // TODO 4: 0 dB la 5 cm, -30 dB la 40 cm, proportional intre ele
+  // ...
+}
+\end{lstlisting}
+
+\begin{vedeti}LCD-ul arată nota și frecvența. Cu ambele mâini deasupra se aude sunetul, iar mâna dreaptă îl face mai tare sau mai încet. Apoi apropiați senzorii unul de altul și mișcați doar mâna stângă. Ce se întâmplă cu volumul?\end{vedeti}
+
+\titluex{9.2}{Encoderul}{lab9_ex2}
+
+Rotirea alege volumul maxim, iar butonul schimbă între modul CONT și modul NOTE.
+
+\begin{lstlisting}
+float fractieAcum() {
+  if (!senzorNota.mana || !senzorVolum.mana) return 0;
+  return fractieVolum * 0.4;  // TODO 1: in loc de 0.4 folositi volumMaxim (0 .. 100), ales cu encoderul
+}
+
+void citesteButonul() {
+  // ...
+    // TODO 2: la apasare, schimbati modul (ca la exercitiul 3.2)
+  // ...
+}
+
+void masoaraNota() {
+  // ...
+      // TODO 3: calculati f, frecventa notei aflate la notaCurenta semitonuri de La4
+  // ...
+}
+\end{lstlisting}
+
+\begin{vedeti}Pe al doilea rând al LCD-ului, de exemplu \texttt{Vol 20/40\%~~CONT}. Encoderul schimbă al doilea număr, iar apăsarea schimbă CONT în NOTE. În modul NOTE se aud doar note exacte.\end{vedeti}
+
+\parte{Ce arată matricea}
+
+Coloana aprinsă arată nota, iar înălțimea ei arată cât de tare se aude:
+
+\desen{lab9_matrice}{Ce arată matricea în programul final}
+
+Cât timp trimite culorile, \cod{show()} oprește întreruperile cam 2\,ms, deci și sunetul. De aceea programul redesenează matricea doar când s-a schimbat ceva, și cel mult de 5 ori pe secundă.
+
+\titluex{9.3}{Matricea}{lab9_ex3}
+
+\lstinputlisting[linerange={384-403}]{cod/exercitii/lab9_ex3.ino}
+
+\begin{vedeti}Cu mâna stângă deasupra se aprinde un LED jos, într-o coloană care se mută spre dreapta când nota urcă. Cu ambele mâini, coloana crește odată cu volumul.\end{vedeti}
+
+\dezero{9.4}{Nimerește nota}{LCD-ul cere o notă. O căutați cu mâna, o țineți o secundă, primiți un punct și apare alta. Cine strânge mai multe puncte într-un minut?
+\begin{itemize}
+  \item În program, notele au numere: Do4 este 60, La4 este 69, Do6 este 84.
+  \item Nota cântată acum este \cod{NUMAR_LA4 + lroundf(semitonuriFataDeLa4(frecventa))}.
+  \item Porniți cronometrul din nou de fiecare dată când nota nu e cea cerută.
+  \item Chemați funcția voastră în \cod{loop()}, în loc de \cod{afiseaza()}.
+\end{itemize}}
+
+La final, fiecare echipă cântă o melodie în fața grupei.
+
+%---------------------------------------------------------------------
+\clearpage
+\sub{Dacă ceva nu merge}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Ce se întâmplă} & \textbf{Ce verificați} \\
+\midrule
+La compilare apare \cod{redefinition of void setup()} & În folderul programului sunt două fișiere \cod{.ino}, iar Arduino IDE le compilează împreună. Lăsați unul singur. \\
+Nu se aude nimic & La thereminul complet trebuie ambele mâini deasupra senzorilor. Volumul maxim de pe LCD să fie peste 0, iar cel de la amplificator să nu fie la minim. \\
+Difuzorul bâzâie și când nu cântă nimeni & Vine din alimentare, nu din program. Încercați cu laptopul pe baterie și cu un singur fir de GND între Arduino și amplificator. \\
+LCD-ul e aprins, dar gol & Rotiți șurubul de pe modulul din spate. Dacă tot e gol, adresa este probabil 0x3F. \\
+Pe LCD apar caractere ciudate & Zgomot de la amplificator. Apăsați butonul RESET de pe placă. Dacă apar des, îndepărtați firele LCD-ului de amplificator. \\
+Matricea nu se aprinde & E legată pe partea cu DIN? DIN trebuie să ajungă la D6. \\
+Bara de pe matrice pornește din alt colț sau merge în zigzag & Întoarceți matricea sau schimbați funcția \cod{pozitie()}, ca în indiciul de la laboratorul 5. \\
+Se aude un mic pocnet când se schimbă desenul de pe matrice & E normal: cât timp trimite culorile, matricea oprește sunetul cam 2\,ms (laboratorul 9). \\
+Encoderul merge invers & Schimbați între ele firele CLK și DT. \\
+Distanța sare la valori mari & Senzorul vede tavanul sau altceva din cameră. Țineți mâna drept deasupra lui. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\sub{Concluzii}
+
+Am pornit de la un LED și am ajuns la un instrument muzical. Pe drum am calculat rezistoare, am citit un encoder prin întreruperi, am măsurat timpul cu un timer configurat prin regiștri și am construit un sunet punct cu punct. Toate merg în același timp pentru că au priorități: întâi sunetul, la urmă ecranul.
+
+%=====================================================================
+\section{Rezolvări}
+
+\labrez{1}{LED și buton}
+
+\textbf{Exemplul.} De două ori mai repede înseamnă \cod{delay(250)}. Pe la 10 milisecunde, LED-ul pare aprins tot timpul, doar că mai slab.
+
+\rezolvare{1.1}{Butonul aprinde LED-ul}{lab1_ex1}{Cu butonul liber, multimetrul arată aproape 5\,V: rezistorul intern ține pinul sus. Cu butonul apăsat arată 0\,V, pentru că butonul leagă pinul direct la GND.}
+
+\rezolvare{1.2}{Numărăm apăsările}{lab1_ex2}{}
+
+\rezolvare{1.3}{Același lucru, prin regiștri}{lab1_ex3}{}
+
+\rezolvare{1.4}{Cât de repede reacționați?}{lab1_ex4}{}
+
+\labrez{2}{Numele pe ecran}
+
+\rezolvare{2.1}{Numele vostru și secundele}{lab2_ex1}{Pentru un nume la mijloc, coloana de început este (16 minus numărul de litere) împărțit la 2. Pentru „Ana” iese 6: \cod{lcd.setCursor(6, 0)}.}
+
+\rezolvare{2.2}{Adăugăm butonul}{lab2_ex2}{}
+
+\textbf{Mesajul secret} este SIO. Din fiecare grup de trei octeți contează prima cifră. Primele două grupuri dau 5 și 3, adică 0x53, litera S. La fel, 0x49 este I, iar 0x4F este O.
+
+\rezolvare{2.3}{Fără biblioteca LCD-ului}{lab2_ex3}{}
+
+\rezolvare{2.4}{Numele se plimbă}{lab2_ex4}{}
+
+\labrez{3}{Encoderul}
+
+\textbf{Exemplul.} Într-un sens se schimbă primul CLK, în celălalt DT.
+
+\rezolvare{3.1}{Rotirea schimbă volumul}{lab3_ex1}{}
+
+\rezolvare{3.2}{Adăugăm butonul}{lab3_ex2}{Fără pauză, modul se poate schimba de mai mult de 20 de ori. Contactul butonului tremură câteva milisecunde, iar programul vede mai multe apăsări.}
+
+\rezolvare{3.3}{Encoderul, prin regiștri}{lab3_ex3}{}
+
+\rezolvare{3.4}{Seiful}{lab3_ex4}{}
+
+\labrez{4}{Senzorul de distanță}
+
+\rezolvare{4.1}{Distanța în Serial Monitor}{lab4_ex1}{}
+
+\textbf{Cât de precis este.} Pentru distanțele de pe riglă ies frecvențele de mai jos. Nu cresc cu același număr de hertzi: de la 50 la 45\,cm urcă cu 44\,Hz, iar de la 10 la 5\,cm cu 149\,Hz. La fiecare 5\,cm, frecvența se înmulțește însă cu același număr, cam 1,17. Asta e creșterea exponențială din figura~\ref{fig:grafice}.
+
+\begin{center}\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+Distanța (cm) & 5 & 10 & 15 & 20 & 25 & 30 & 35 & 40 & 45 & 50 \\
+Frecvența (Hz) & 1046,5 & 897,1 & 769,1 & 659,3 & 565,2 & 484,5 & 415,3 & 356,0 & 305,2 & 261,6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\rezolvare{4.2}{Senzorul de parcare}{lab4_ex2}{}
+
+\rezolvare{4.3}{Metru cu ecran}{lab4_ex3}{}
+
+\labrez{5}{Matricea de LED-uri}
+
+\textbf{Exemplul.} Depinde de matrice. Dacă LED-urile se aprind rând după rând, funcția \cod{pozitie()} rămâne ca la 5.1. Dacă merg în zigzag, folosiți varianta din indiciu.
+
+\rezolvare{5.1}{O inimă pe matrice}{lab5_ex1}{}
+
+\rezolvare{5.2}{Bara care urmărește mâna}{lab5_ex2}{}
+
+\rezolvare{5.3}{Inima care bate}{lab5_ex3}{}
+
+\labrez{6}{Cronometrul din microcontroler}
+
+\textbf{Exemplul.} Numărul crește cu aproximativ 4\,800\,000 între două afișări, pentru că în 0,1 secunde trec atâția tacți. Revine la 0 după o secundă. Pentru de două ori pe secundă, \cod{GTPR = 24000000 - 1}.
+
+\rezolvare{6.1}{Timerul pornește măsurarea}{lab6_ex1}{}
+
+\textbf{Calculați înainte.} 580, 1160 și 2900\,µs, adică 27\,840, 55\,680 și 139\,200 de tacți.
+
+\rezolvare{6.2}{Timerul măsoară și ecoul}{lab6_ex2}{}
+
+\textbf{Găsiți greșeala.} Primul nu a împărțit la 48 și a luat tacții drept microsecunde (20 · 48 = 960). Al doilea a împărțit la 29 în loc de 58, adică a uitat drumul de întoarcere. Al treilea a încurcat firele Trig și Echo.
+
+\rezolvare{6.3}{Cine ține mâna mai nemișcată?}{lab6_ex3}{}
+
+\labrez{7}{Primul sunet}
+
+\textbf{Exemplul.} La 880\,Hz se aude tot La, cu o octavă mai sus.
+
+\rezolvare{7.1}{Sirena}{lab7_ex1}{}
+
+\rezolvare{7.2}{Nota La, fără bibliotecă}{lab7_ex2}{\textbf{Divizorul.} La A0 sunt 2,5\,V, iar la IN cam 0,2\,V, adică de aproximativ 11 ori mai puțin. \textbf{Formele.} Nota rămâne La, dar pătratul și dintele de fierăstrău sună mai aspru.}
+
+\rezolvare{7.3}{Cutia muzicală}{lab7_ex3}{}
+
+\labrez{8}{Theremin cu o mână}
+
+\rezolvare{8.1}{Distanța alege nota}{lab8_ex1}{Cu \cod{1.0} nota tremură, pentru că se aud toate erorile mici ale senzorului. Cu \cod{0.02} rămâne mult în urma mâinii.}
+
+\textbf{Claviatura de hârtie.} Distanța este 50 minus 1,875 înmulțit cu numărul de semitonuri:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Nota & Do & Re & Mi & Fa & Sol & La & Si & Do \\
+Distanța (cm) & 50 & 46,2 & 42,5 & 40,6 & 36,9 & 33,1 & 29,4 & 27,5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\rezolvare{8.2}{Doar note exacte}{lab8_ex2}{}
+
+\labrez{9}{Thereminul complet}
+
+\titlurez{9.1}{Senzorul de volum și LCD-ul}
+
+\begin{lstlisting}
+// TODO 1, in afiseaza()
+scrieRand(0, rand1);
+scrieRand(1, rand2);
+
+// TODO 2, in laEcouVolum()
+ecouPrins(senzorVolum, R_GPT1->GTCCR[0]);
+
+// TODO 3, in pornesteSenzorii()
+R_GPT1->GTICASR = 0x0F00;
+
+// TODO 4, in fractieVolumPentruDistanta()
+float db = -30 * (d - DISTANTA_MIN_CM) / (VOLUM_DISTANTA_MAX_CM - DISTANTA_MIN_CM);
+\end{lstlisting}
+
+Cu senzorii apropiați, cel de volum vede și mâna stângă, deci volumul se schimbă odată cu nota. Programul complet este în fișierul \cod{rezolvari/lab9_ex1.ino}. E cel de la sfârșitul capitolului, fără encoder și fără matrice.
+
+\titlurez{9.2}{Encoderul}
+
+\begin{lstlisting}
+// TODO 1, in fractieAcum()
+return fractieVolum * volumMaxim / 100.0;
+
+// TODO 2, in citesteButonul()
+if (apasat) modNote = !modNote;
+
+// TODO 3, in masoaraNota()
+f = FRECVENTA_LA4 * powf(2, notaCurenta / 12.0);
+\end{lstlisting}
+
+Programul complet este în fișierul \cod{rezolvari/lab9_ex2.ino}. E cel de la sfârșitul capitolului, fără matrice.
+
+\titlurez{9.3}{Matricea}
+
+\begin{lstlisting}
+// TODO 1, in deseneazaMatricea()
+coloana = constrain((int)(semitonuriFataDeLa4(frecventa) + 9) / 3, 0, 7);
+
+// TODO 2
+for (int rand = 0; rand < inaltime; rand++) {
+  matrice.setPixelColor(pozitie(coloana, rand), matrice.ColorHSV(coloana * 8192));
+}
+\end{lstlisting}
+
+Programul complet este la sfârșitul capitolului.
+
+\Needspace{38\baselineskip}
+\titlurez{9.4}{Nimerește nota}
+
+Funcția de mai jos se adaugă la programul complet, iar în \cod{loop()} se cheamă \cod{joaca()} în loc de \cod{afiseaza()}. Fișierul întreg este \cod{rezolvari/lab9_ex4.ino}.
+
+\lstinputlisting[linerange={406-429}]{cod/rezolvari/lab9_ex4.ino}
+
+\clearpage
+\sub{Programul complet al thereminului (9.3)}
+
+\programlung{\codfinal}
+
+\end{document}

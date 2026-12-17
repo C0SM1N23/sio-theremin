@@ -1,0 +1,11 @@
+\begin{tikzpicture}[x=1.5mm, y=1.5mm, font=\scriptsize]
+  \pic (B) at (0,0) {breadboard=18};
+  \foreach \c/\t in {2/{de la Arduino\\(5V și GND)}, 8/{spre senzor\\(VCC și GND)}, 14/{spre LCD\\(VCC și GND)}} {
+    \pgfmathtruncatemacro{\d}{\c+1}
+    \fir[firrosu]{(B-\c-p) -- ++(0,-14)}
+    \fir[firnegru]{(B-\d-m) -- ++(0,-11.46)}
+    \node[below, align=center] at ($(B-\c-p)!0.5!(B-\d-m)+(0,-15.5)$) {\t};
+  }
+  \node[right, firrosu] at (59,6.54) {linia + (5\,V)};
+  \node[right, firalbastru] at (59,4.0) {linia − (GND)};
+\end{tikzpicture}
