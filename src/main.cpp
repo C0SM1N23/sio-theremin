@@ -411,22 +411,28 @@ void citesteButonul() {
   }
 }
 
-// LCD-ul pe I2C e lent (sute de ms pentru tot ecranul), deci trimitem doar caracterele schimbate,
-// ca loop()-ul sa ramana liber si butonul sa fie citit.
-char peEcran[2][17];
+// PCF8574: D4-D7 pe bitii 4-7, iluminare pe bitul 3, E pe 2, RS pe 0.
+// Un singur transfer pentru cele doua jumatati ale octetului, cu confirmare I2C.
+uint8_t trimiteLCD(uint8_t octet, bool caracter) {
+  uint8_t control = LCD_BACKLIGHT | (caracter ? Rs : 0);
+  uint8_t sus = (octet & 0xF0) | control;
+  uint8_t jos = (octet << 4) | control;
+  Wire.beginTransmission(ADRESA_LCD);
+  Wire.write(sus);
+  Wire.write(sus | En);
+  Wire.write(sus);
+  Wire.write(jos);
+  Wire.write(jos | En);
+  Wire.write(jos);
+  return Wire.endTransmission();
+}
 
-void scrieRand(int rand, const char *text) {
-  bool cursorAici = false;
-  for (int col = 0; col < 16; col++) {
-    if (text[col] == peEcran[rand][col]) {
-      cursorAici = false;
-      continue;
-    }
-    if (!cursorAici) lcd.setCursor(col, rand);
-    lcd.write(text[col]);
-    peEcran[rand][col] = text[col];
-    cursorAici = true;
+uint8_t scrieRand(int rand, const char *text) {
+  uint8_t eroare = trimiteLCD(LCD_SETDDRAMADDR | (rand ? 0x40 : 0), false);
+  for (int col = 0; col < 16 && !eroare; col++) {
+    eroare = trimiteLCD(text[col], true);
   }
+  return eroare;
 }
 
 // LED-ul 0 e jos in stanga. Unele module inverseaza sensul pe randurile impare.
@@ -489,8 +495,13 @@ void afiseaza() {
   snprintf(volume, sizeof(volume), "Vol%3d/%d%%", volumAcum(), volumMaxim);
   snprintf(rand2, sizeof(rand2), "%-12s%s", volume, modNote ? "NOTE" : "CONT");
 
-  scrieRand(0, rand1);
-  scrieRand(1, rand2);
+  static uint8_t eroareLCD = 0;
+  if (eroareLCD) {
+    lcd.begin(16, 2);
+    lcd.backlight();
+  }
+  eroareLCD = scrieRand(0, rand1);
+  if (!eroareLCD) eroareLCD = scrieRand(1, rand2);
 
   Serial.print(rand1);
   Serial.print(" | ");
@@ -504,7 +515,9 @@ void afiseaza() {
   Serial.print(" cm | LED ");
   Serial.print(coloanaAfisata);
   Serial.print(",");
-  Serial.println(inaltimeAfisata);
+  Serial.print(inaltimeAfisata);
+  Serial.print(" | I2C ");
+  Serial.println(eroareLCD);
 }
 
 // Intreruperea de la GPT1, la fiecare 15 ms. Masurarea nu mai depinde de loop(), deci LCD-ul
@@ -526,6 +539,10 @@ void laPasMasurare() {
 void setup() {
   Serial.begin(115200);
   pornesteMatricea();
+  lcd.init();  // apeleaza deja Wire.begin()
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Theremin SIO");
 
   FspTimer::set_timer_is_used(GPT_TIMER, 1);  // GPT1 e al senzorilor, sunetul ia alt timer
   if (!pornesteTimerulSenzorilor()) {
@@ -538,12 +555,6 @@ void setup() {
   delay(5);
   butonApasatInainte = (digitalRead(PIN_ENCODER_BUTON) == LOW);  // un buton tinut la pornire nu schimba modul
   attachInterrupt(digitalPinToInterrupt(PIN_ENCODER_CLK), laSchimbareCLK, CHANGE);
-
-  Wire.begin();
-  lcd.init();
-  lcd.backlight();
-  lcd.setCursor(0, 0);
-  lcd.print("Theremin SIO");
 
   for (int i = 0; i < 256; i++) {
     sinus[i] = lroundf(2047 * sinf(2 * PI * i / 256));
