@@ -1,14 +1,22 @@
-// Theremin cu senzor HC-SR04 - Arduino UNO R4
-// Mana deasupra senzorului da nota, encoderul da volumul, butonul encoderului schimba modul CONT / NOTE.
+// Theremin cu doi senzori HC-SR04 - Arduino UNO R4
+// Mana stanga deasupra senzorului de nota da nota, mana dreapta deasupra senzorului de volum da volumul
+// (aproape = tare, fara mana = liniste). Encoderul da volumul maxim, butonul lui schimba modul CONT / NOTE.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <FspTimer.h>
+#include <IRQManager.h>
 #include <math.h>
 
-const int PIN_TRIG = 4;
-const int PIN_ECHO = 2;
+// Senzorii sunt pe portul 1 al microcontrolerului. Pinii ECHO sunt intrarile timerului GPT1:
+//   nota:  TRIG D4 = P106, ECHO D2 = P104 = GTIOC1B -> captura in GTCCRB
+//   volum: TRIG D5 = P107, ECHO D3 = P105 = GTIOC1A -> captura in GTCCRA
+const int BIT_TRIG_NOTA = 6;
+const int BIT_ECHO_NOTA = 4;
+const int BIT_TRIG_VOLUM = 7;
+const int BIT_ECHO_VOLUM = 5;
+const int PSEL_GPT1 = 3;  // in PmnPFS, functia 3 leaga pinul de GPT1
 const int PIN_ENCODER_CLK = 8;  // pe R4, D9 nu are intrerupere, D8 are
 const int PIN_ENCODER_DT = 9;
 const int PIN_ENCODER_BUTON = 7;
@@ -22,16 +30,33 @@ const float NUMAR_OCTAVE = 2.0;
 const double FRECVENTA_LA4 = 440.0;
 const int NUMAR_MIDI_LA4 = 69;
 
+// Volumul din mana dreapta merge in decibeli, pentru ca urechea aude logaritmic:
+// la 5 cm e 0 dB (tot volumul maxim), la 40 cm e -30 dB, mai sus e liniste.
+// Asa fiecare centimetru schimba volumul cu cat se aude la fel (~0,86 dB).
+const float VOLUM_DISTANTA_MAX_CM = 40.0;
+const float VOLUM_DB_LA_MAX = -30.0;
+
 const int VOLUM_LA_PORNIRE = 40;
 const int VOLUM_PAS = 5;
 const int PASI_PE_CLIC = 2;
 const unsigned long PAUZA_BUTON_MS = 50;
 
-const unsigned long ASTEPTARE_ECOU_US = 4000;
-const double ECOU_US_PE_CM = 58.0;
+const double ECOU_US_PE_CM = 58.0;  // sunetul face dus-intors 2 cm in 58 us
+// GPT1 numara cu PCLKD = 48 MHz, fara prescaler: 48 de tacti intr-o microsecunda
+const double TACTI_PE_US = 48.0;
+const double TACTI_PE_CM = TACTI_PE_US * ECOU_US_PE_CM;
+const int PRIORITATE_ECOU = 3;  // mai mica decat a sunetului (2), ca sunetul sa nu fie intrerupt
 const float NICIO_DISTANTA = -1;
-const unsigned long PERIOADA_MASURARE_MS = 30;
-const int RATARI_PANA_LA_LINISTE = 6;
+// GPT1 trece prin 0 la fiecare 15 ms si da o intrerupere; atunci primeste TRIG un senzor.
+// Senzorii merg pe rand, deci fiecare e masurat la 30 ms.
+const double PERIOADA_MASURARE_MS = 15.0;
+const uint32_t TACTI_PERIOADA = TACTI_PE_US * 1000 * PERIOADA_MASURARE_MS;  // 720 000
+const uint32_t TACTI_TRIG = TACTI_PE_US * 10;                              // 10 us
+const int PRIORITATE_MASURARE = 4;  // sub sunet (2) si sub ecouri (3)
+// cate masurari la rand fara mana (cate 30 ms) pana zicem ca mana a plecat;
+// mana dreapta e in miscare si pierde mai des ecoul, deci are voie la mai multe ratari
+const int RATARI_NOTA = 6;
+const int RATARI_VOLUM = 12;
 const float SALT_MAXIM_CM = 8.0;
 const float NETEZIRE_MIN = 0.1;
 const float NETEZIRE_CRESTERE = 0.1;
@@ -52,7 +77,7 @@ const int ESANTIOANE_PORNIRE = 16384;
 const char *NUME_NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 volatile int pasDorit = 0;
-volatile int amplitudineDorita = 0;  // 0 .. 256
+volatile int amplitudineDorita = 0;  // 0 .. 1024
 volatile int alunecare = ALUNECARE_CONT;
 
 uint32_t faza = 0;
@@ -63,21 +88,42 @@ int esantioaneDeLaPornire = 0;
 int sinus[256];
 FspTimer timerSunet;
 
-bool mana = false;
-int ratari = 0;
-float citireVeche = NICIO_DISTANTA;
-float citireAnterioara = NICIO_DISTANTA;
-float distantaNetezita = NICIO_DISTANTA;
+struct Senzor {
+  int bitTrig;
+  int bitEcho;
+  int ratariPanaLaLiniste;
+  volatile bool ecouInceput;     // a venit frontul crescator
+  volatile uint32_t inceputEcou;  // contorul GPT1 la frontul crescator
+  volatile uint32_t turaInceput;  // in a cata perioada de 15 ms a venit frontul crescator
+  volatile uint32_t durataEcou;   // in tacti de 48 MHz
+  volatile bool ecouNou;          // durataEcou e o masurare inca necitita
+  bool mana;
+  int ratari;
+  float citireVeche;
+  float citireAnterioara;
+  float distantaNetezita;
+};
+
+Senzor senzorNota = {BIT_TRIG_NOTA, BIT_ECHO_NOTA, RATARI_NOTA, false, 0, 0, 0, false,
+                     false, 0, NICIO_DISTANTA, NICIO_DISTANTA, NICIO_DISTANTA};
+Senzor senzorVolum = {BIT_TRIG_VOLUM, BIT_ECHO_VOLUM, RATARI_VOLUM, false, 0, 0, 0, false,
+                      false, 0, NICIO_DISTANTA, NICIO_DISTANTA, NICIO_DISTANTA};
+bool ultimulTrigLaVolum = true;
+IRQn_Type intrerupereEcouNota;
+IRQn_Type intrerupereEcouVolum;
+IRQn_Type intrerupereMasurare;
+volatile uint32_t ture = 0;  // cate perioade de 15 ms au trecut
+
 float frecventa = FRECVENTA_MIN_HZ;
 int notaCurenta = 0;
 bool modNote = false;
-int volum = VOLUM_LA_PORNIRE;
+int volumMaxim = VOLUM_LA_PORNIRE;  // din encoder, 0 .. 100
+float fractieVolum = 0;             // din senzorul de volum, 0 .. 1 din volumul maxim
 
 volatile int schimbariCLK = 0;
 bool butonApasatInainte = false;
 unsigned long ultimaSchimbareButon = 0;
 
-unsigned long ultimaMasurare = 0;
 unsigned long ultimaAfisare = 0;
 
 LiquidCrystal_I2C lcd(ADRESA_LCD, 16, 2);
@@ -87,7 +133,7 @@ void esantionNou(timer_callback_args_t *) {
   if (esantioaneDeLaPornire < ESANTIOANE_PORNIRE) esantioaneDeLaPornire++;
   int mijloc = MIJLOC_DAC * esantioaneDeLaPornire / ESANTIOANE_PORNIRE;
 
-  int tinta = amplitudineDorita * 4;
+  int tinta = amplitudineDorita;
   if (amplitudineAcum < tinta) amplitudineAcum++;
   else if (amplitudineAcum > tinta) amplitudineAcum--;
 
@@ -128,17 +174,95 @@ bool pornesteSunetul() {
   return true;
 }
 
-float citesteDistanta() {
-  digitalWrite(PIN_TRIG, LOW);
-  delayMicroseconds(2);
-  digitalWrite(PIN_TRIG, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(PIN_TRIG, LOW);
+// La fiecare front pe ECHO, GPT1 copiaza singur contorul in GTCCRA / GTCCRB (input capture),
+// deci momentul e exact chiar daca intreruperea vine putin mai tarziu.
+void ecouPrins(Senzor &s, uint32_t moment) {
+  if (R_PORT1->PIDR & (1 << s.bitEcho)) {
+    s.inceputEcou = moment;  // ECHO e 1: a fost frontul crescator
+    s.turaInceput = ture;
+    s.ecouInceput = true;
+  } else if (s.ecouInceput) {
+    s.ecouInceput = false;
+    // o mana (sub 50 cm) da un ecou de sub 3 ms, care se termina in aceeasi perioada de 15 ms;
+    // un ecou care trece in perioada urmatoare e de la ceva departe (tavanul), nu e mana
+    if (ture == s.turaInceput && moment > s.inceputEcou) {
+      s.durataEcou = moment - s.inceputEcou;
+      s.ecouNou = true;
+    }
+  }
+}
 
-  // pulseIn() masoara gresit din cauza intreruperii de sunet
-  unsigned long durata = pulseInLong(PIN_ECHO, HIGH, ASTEPTARE_ECOU_US);
-  if (durata == 0) return NICIO_DISTANTA;
-  return durata / ECOU_US_PE_CM;
+void laEcouNota() {
+  R_ICU->IELSR[intrerupereEcouNota] &= ~R_ICU_IELSR_IR_Msk;  // sterge cererea de intrerupere
+  ecouPrins(senzorNota, R_GPT1->GTCCR[1]);                     // GTCCRB
+}
+
+void laEcouVolum() {
+  R_ICU->IELSR[intrerupereEcouVolum] &= ~R_ICU_IELSR_IR_Msk;
+  ecouPrins(senzorVolum, R_GPT1->GTCCR[0]);                    // GTCCRA
+}
+
+void pinPeGpt1(int bit) {
+  R_PFS->PORT[1].PIN[bit].PmnPFS = 0;  // intai intrare obisnuita
+  R_PFS->PORT[1].PIN[bit].PmnPFS = (PSEL_GPT1 << R_PFS_PORT_PIN_PmnPFS_PSEL_Pos) | (1 << R_PFS_PORT_PIN_PmnPFS_PMR_Pos);
+}
+
+void laPasMasurare();
+
+bool pornesteTimerulSenzorilor() {
+  // TRIG: P106 si P107 iesiri, pe 0
+  R_PORT1->PORR = (1 << BIT_TRIG_NOTA) | (1 << BIT_TRIG_VOLUM);
+  R_PORT1->PDR |= (1 << BIT_TRIG_NOTA) | (1 << BIT_TRIG_VOLUM);
+
+  // ECHO: P104 si P105 trec la functia GPT1. PmnPFS se poate scrie doar cu PWPR deblocat.
+  R_PMISC->PWPR = 0;
+  R_PMISC->PWPR = 1 << R_PMISC_PWPR_PFSWE_Pos;
+  pinPeGpt1(BIT_ECHO_NOTA);
+  pinPeGpt1(BIT_ECHO_VOLUM);
+  R_PMISC->PWPR = 0;
+  R_PMISC->PWPR = 1 << R_PMISC_PWPR_B0WI_Pos;
+
+  R_MSTP->MSTPCRD &= ~(1 << R_MSTP_MSTPCRD_MSTPD5_Pos);  // porneste modulul GPT320-321
+
+  R_GPT1->GTCR = 0;             // oprit; mod dinte de fierastrau; PCLKD / 1
+  R_GPT1->GTUDDTYC = 1;         // numara in sus
+  R_GPT1->GTPR = TACTI_PERIOADA - 1;  // numara 0 .. 719 999, deci trece prin 0 la fiecare 15 ms
+  R_GPT1->GTCNT = 0;
+  R_GPT1->GTIOR = (1 << R_GPT0_GTIOR_NFAEN_Pos) | (1 << R_GPT0_GTIOR_NFBEN_Pos);  // filtru de zgomot pe A si B
+
+  GenericIrqCfg_t ecouVolum = {FSP_INVALID_VECTOR, PRIORITATE_ECOU, ELC_EVENT_GPT1_CAPTURE_COMPARE_A};
+  GenericIrqCfg_t ecouNota = {FSP_INVALID_VECTOR, PRIORITATE_ECOU, ELC_EVENT_GPT1_CAPTURE_COMPARE_B};
+  if (!IRQManager::getInstance().addGenericInterrupt(ecouVolum, laEcouVolum)) return false;
+  intrerupereEcouVolum = ecouVolum.irq;
+  if (!IRQManager::getInstance().addGenericInterrupt(ecouNota, laEcouNota)) return false;
+  intrerupereEcouNota = ecouNota.irq;
+  GenericIrqCfg_t masurare = {FSP_INVALID_VECTOR, PRIORITATE_MASURARE, ELC_EVENT_GPT1_COUNTER_OVERFLOW};
+  if (!IRQManager::getInstance().addGenericInterrupt(masurare, laPasMasurare)) return false;
+  intrerupereMasurare = masurare.irq;
+
+  R_GPT1->GTICASR = 0x0F00;  // GTCCRA <- GTCNT la orice front pe GTIOC1A (biti 8..11)
+  R_GPT1->GTICBSR = 0xF000;  // GTCCRB <- GTCNT la orice front pe GTIOC1B (biti 12..15)
+  R_GPT1->GTCR |= 1 << R_GPT0_GTCR_CST_Pos;  // porneste numaratoarea
+  return true;
+}
+
+void trimiteTrig(Senzor &s) {
+  R_PORT1->POSR = 1 << s.bitTrig;  // TRIG = 1
+  uint32_t start = R_GPT1->GTCNT;
+  while (R_GPT1->GTCNT - start < TACTI_TRIG) {}  // 10 us, numarate tot de GPT1
+  R_PORT1->PORR = 1 << s.bitTrig;  // TRIG = 0
+}
+
+// Rezultatul ecoului de dupa TRIG-ul de acum 15 ms; programul nu asteapta dupa el.
+float citesteDistanta(Senzor &s) {
+  noInterrupts();
+  bool nou = s.ecouNou;
+  uint32_t durata = s.durataEcou;
+  s.ecouNou = false;
+  interrupts();
+
+  if (!nou) return NICIO_DISTANTA;
+  return durata / TACTI_PE_CM;
 }
 
 float mijlocDintreTrei(float a, float b, float c) {
@@ -147,29 +271,49 @@ float mijlocDintreTrei(float a, float b, float c) {
   return c;
 }
 
-void uitaCitirile() {
-  citireVeche = NICIO_DISTANTA;
-  citireAnterioara = NICIO_DISTANTA;
-  distantaNetezita = NICIO_DISTANTA;
+void uitaCitirile(Senzor &s) {
+  s.citireVeche = NICIO_DISTANTA;
+  s.citireAnterioara = NICIO_DISTANTA;
+  s.distantaNetezita = NICIO_DISTANTA;
 }
 
-void adaugaCitire(float d) {
+void adaugaCitire(Senzor &s, float d) {
   float citireBuna = d;
-  if (citireVeche != NICIO_DISTANTA) citireBuna = mijlocDintreTrei(citireVeche, citireAnterioara, d);
-  citireVeche = citireAnterioara;
-  citireAnterioara = d;
+  if (s.citireVeche != NICIO_DISTANTA) citireBuna = mijlocDintreTrei(s.citireVeche, s.citireAnterioara, d);
+  s.citireVeche = s.citireAnterioara;
+  s.citireAnterioara = d;
 
-  if (distantaNetezita == NICIO_DISTANTA) {
-    distantaNetezita = citireBuna;
+  if (s.distantaNetezita == NICIO_DISTANTA) {
+    s.distantaNetezita = citireBuna;
     return;
   }
 
-  float miscare = constrain(citireBuna - distantaNetezita, -SALT_MAXIM_CM, SALT_MAXIM_CM);
+  float miscare = constrain(citireBuna - s.distantaNetezita, -SALT_MAXIM_CM, SALT_MAXIM_CM);
 
   // miscarile mici (tremuratul senzorului) intra putin, cele mari intra toate
   float catIntra = NETEZIRE_MIN + NETEZIRE_CRESTERE * miscare * miscare;
   if (catIntra > 1) catIntra = 1;
-  distantaNetezita += catIntra * miscare;
+  s.distantaNetezita += catIntra * miscare;
+}
+
+// O masurare; tine minte daca e o mana deasupra. Intoarce true daca mana abia a aparut.
+bool actualizeazaSenzorul(Senzor &s) {
+  float d = citesteDistanta(s);
+
+  if (d == NICIO_DISTANTA || d > DISTANTA_MAX_CM) {
+    if (s.ratari < s.ratariPanaLaLiniste) s.ratari++;
+    if (s.ratari == s.ratariPanaLaLiniste) {
+      s.mana = false;
+      uitaCitirile(s);
+    }
+    return false;
+  }
+
+  bool abiaAparuta = !s.mana;
+  s.mana = true;
+  s.ratari = 0;
+  adaugaCitire(s, d);
+  return abiaAparuta;
 }
 
 float frecventaPentruDistanta(float d) {
@@ -182,25 +326,38 @@ float semitonuriFataDeLa4(float f) {
   return 12.0 * log2f(f / FRECVENTA_LA4);
 }
 
-void masoara() {
-  float d = citesteDistanta();
-  bool manaAbiaAparuta = false;
+float fractieVolumPentruDistanta(float d) {
+  if (d > VOLUM_DISTANTA_MAX_CM) return 0;
+  d = constrain(d, DISTANTA_MIN_CM, VOLUM_DISTANTA_MAX_CM);
+  float db = VOLUM_DB_LA_MAX * (d - DISTANTA_MIN_CM) / (VOLUM_DISTANTA_MAX_CM - DISTANTA_MIN_CM);
+  return powf(10.0, db / 20.0);  // din dB in amplitudine: -6 dB = jumatate, -20 dB = o zecime
+}
 
-  if (d == NICIO_DISTANTA || d > DISTANTA_MAX_CM) {
-    if (ratari < RATARI_PANA_LA_LINISTE) ratari++;
-    if (ratari == RATARI_PANA_LA_LINISTE) {
-      mana = false;
-      uitaCitirile();
-    }
-  } else {
-    if (!mana) manaAbiaAparuta = true;
-    mana = true;
-    ratari = 0;
-    adaugaCitire(d);
-  }
+// cat se aude: fractia data de mana dreapta, din volumul maxim ales cu encoderul (0 .. 1)
+float fractieAcum() {
+  if (!senzorNota.mana || !senzorVolum.mana) return 0;
+  return fractieVolum * volumMaxim / 100.0;
+}
 
-  if (mana) {
-    frecventa = frecventaPentruDistanta(distantaNetezita);
+int volumAcum() {
+  return lroundf(fractieAcum() * 100);
+}
+
+void actualizeazaAmplitudinea() {
+  amplitudineDorita = lroundf(fractieAcum() * 1024);
+}
+
+void masoaraVolumul() {
+  actualizeazaSenzorul(senzorVolum);
+  if (senzorVolum.mana) fractieVolum = fractieVolumPentruDistanta(senzorVolum.distantaNetezita);
+  else fractieVolum = 0;
+}
+
+void masoaraNota() {
+  bool manaAbiaAparuta = actualizeazaSenzorul(senzorNota);
+
+  if (senzorNota.mana) {
+    frecventa = frecventaPentruDistanta(senzorNota.distantaNetezita);
 
     if (modNote) {
       float semitonuri = semitonuriFataDeLa4(frecventa);
@@ -215,9 +372,6 @@ void masoara() {
 
   if (modNote) alunecare = ALUNECARE_NOTE;
   else alunecare = ALUNECARE_CONT;
-
-  if (mana) amplitudineDorita = volum * 256 / 100;
-  else amplitudineDorita = 0;
 }
 
 void laSchimbareCLK() {
@@ -233,8 +387,8 @@ void citesteEncoderul() {
 
   int clicuri = schimbari / PASI_PE_CLIC;
   if (clicuri != 0) {
-    volum = constrain(volum + clicuri * VOLUM_PAS, 0, 100);
-    if (mana) amplitudineDorita = volum * 256 / 100;
+    volumMaxim = constrain(volumMaxim + clicuri * VOLUM_PAS, 0, 100);
+    actualizeazaAmplitudinea();
   }
 }
 
@@ -248,11 +402,29 @@ void citesteButonul() {
   }
 }
 
+// LCD-ul pe I2C e lent (sute de ms pentru tot ecranul), deci trimitem doar caracterele schimbate,
+// ca loop()-ul sa ramana liber si butonul sa fie citit.
+char peEcran[2][17];
+
+void scrieRand(int rand, const char *text) {
+  bool cursorAici = false;
+  for (int col = 0; col < 16; col++) {
+    if (text[col] == peEcran[rand][col]) {
+      cursorAici = false;
+      continue;
+    }
+    if (!cursorAici) lcd.setCursor(col, rand);
+    lcd.write(text[col]);
+    peEcran[rand][col] = text[col];
+    cursorAici = true;
+  }
+}
+
 void afiseaza() {
   char rand1[17];
   char rand2[17];
 
-  if (mana) {
+  if (senzorNota.mana) {
     int numarNota = NUMAR_MIDI_LA4 + lroundf(semitonuriFataDeLa4(frecventa));
     char nota[5];
     snprintf(nota, sizeof(nota), "%s%d", NUME_NOTE[numarNota % 12], numarNota / 12 - 1);
@@ -262,35 +434,55 @@ void afiseaza() {
     snprintf(rand1, sizeof(rand1), "-- fara mana -- ");
   }
 
-  if (modNote) snprintf(rand2, sizeof(rand2), "Vol %3d%%    NOTE", volum);
-  else snprintf(rand2, sizeof(rand2), "Vol %3d%%    CONT", volum);
+  // "Vol 20/40%  CONT": se aude 20%, maximul din encoder e 40%
+  char volume[13];
+  snprintf(volume, sizeof(volume), "Vol%3d/%d%%", volumAcum(), volumMaxim);
+  snprintf(rand2, sizeof(rand2), "%-12s%s", volume, modNote ? "NOTE" : "CONT");
 
-  lcd.setCursor(0, 0);
-  lcd.print(rand1);
-  lcd.setCursor(0, 1);
-  lcd.print(rand2);
+  scrieRand(0, rand1);
+  scrieRand(1, rand2);
 
   Serial.print(rand1);
   Serial.print(" | ");
   Serial.print(rand2);
-  if (mana) {
-    Serial.print(" | ");
-    Serial.print(distantaNetezita, 1);
-    Serial.print(" cm");
-  }
-  Serial.println();
+  Serial.print(" | nota ");
+  if (senzorNota.mana) Serial.print(senzorNota.distantaNetezita, 1);
+  else Serial.print("--");
+  Serial.print(" cm | volum ");
+  if (senzorVolum.mana) Serial.print(senzorVolum.distantaNetezita, 1);
+  else Serial.print("--");
+  Serial.println(" cm");
+}
+
+// Intreruperea de la GPT1, la fiecare 15 ms. Masurarea nu mai depinde de loop(), deci LCD-ul
+// (care tine loop()-ul ocupat sute de ms) nu o mai poate intarzia.
+// Senzorii pe rand, ca ecoul unuia sa nu ajunga la celalalt: luam rezultatul celui pornit acum 15 ms,
+// apoi il pornim pe celalalt.
+void laPasMasurare() {
+  R_ICU->IELSR[intrerupereMasurare] &= ~R_ICU_IELSR_IR_Msk;
+  ture++;
+
+  if (ultimulTrigLaVolum) masoaraVolumul();
+  else masoaraNota();
+  ultimulTrigLaVolum = !ultimulTrigLaVolum;
+  if (ultimulTrigLaVolum) trimiteTrig(senzorVolum);
+  else trimiteTrig(senzorNota);
+  actualizeazaAmplitudinea();
 }
 
 void setup() {
   Serial.begin(115200);
 
-  pinMode(PIN_TRIG, OUTPUT);
-  digitalWrite(PIN_TRIG, LOW);
-  pinMode(PIN_ECHO, INPUT);
+  FspTimer::set_timer_is_used(GPT_TIMER, 1);  // GPT1 e al senzorilor, sunetul ia alt timer
+  if (!pornesteTimerulSenzorilor()) {
+    Serial.println("Eroare: nu am putut porni GPT1 pentru senzori");
+  }
 
   pinMode(PIN_ENCODER_CLK, INPUT_PULLUP);
   pinMode(PIN_ENCODER_DT, INPUT_PULLUP);
   pinMode(PIN_ENCODER_BUTON, INPUT_PULLUP);
+  delay(5);
+  butonApasatInainte = (digitalRead(PIN_ENCODER_BUTON) == LOW);  // un buton tinut la pornire nu schimba modul
   attachInterrupt(digitalPinToInterrupt(PIN_ENCODER_CLK), laSchimbareCLK, CHANGE);
 
   Wire.begin();
@@ -314,11 +506,6 @@ void setup() {
 void loop() {
   citesteEncoderul();
   citesteButonul();
-
-  if (millis() - ultimaMasurare >= PERIOADA_MASURARE_MS) {
-    ultimaMasurare = millis();
-    masoara();
-  }
 
   if (millis() - ultimaAfisare >= PERIOADA_AFISARE_MS) {
     ultimaAfisare = millis();
